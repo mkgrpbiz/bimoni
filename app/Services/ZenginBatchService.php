@@ -14,7 +14,11 @@ use Illuminate\Support\Collection;
  * 同じ振込先（銀行口座）はまとめつつ、300万円を超えないように①②③…とバッチ分割する。
  * バッチ番号は一度確定すると変えない（すでに全銀出力・予約済み/支払済みにしたバッチの中身を後から
  * 書き換えると、提出済みのCSVと実際の処理内容がズレてしまうため）。新しく承認された分は
- * 既存バッチが未処理（pending）のままなら同じ振込先の既存バッチに追加し、それ以外は新しいバッチに回す。
+ * 既存バッチが未処理（pending）のままなら同じ振込先の既存バッチに追加し、それ以外は
+ * まだ何も処理していない（全件pendingの）既存バッチの空き容量に優先的に詰め、
+ * それでも入りきらない分だけ新しいバッチ番号を発行する（2026-12-01修正：以前は承認が増える度に
+ * 毎回ゼロから新しいバッチを作っていたため、既存バッチに大きく空きがあっても延々とバッチ数だけ
+ * 増え続け、1ヶ月で20バッチ超に細分化されてしまうバグがあった）。
  */
 class ZenginBatchService
 {
@@ -142,6 +146,26 @@ class ZenginBatchService
             }
         }
 
+        // まだ何も処理していない（全件pendingの＝未シールの）既存バッチの現在の合計金額。
+        // 新規振込先をここに詰められるだけ詰めてから、それでも入りきらない分だけ新バッチにする
+        $openBatchTotals = [];
+        foreach ($monitors as $r) {
+            if ($r->zengin_batch && empty($sealedBatches[$r->zengin_batch])) {
+                $openBatchTotals[$r->zengin_batch] = ($openBatchTotals[$r->zengin_batch] ?? 0) + $this->monitorAmount($r);
+            }
+        }
+        foreach ($collections as $r) {
+            if ($r->zengin_batch && empty($sealedBatches[$r->zengin_batch])) {
+                $openBatchTotals[$r->zengin_batch] = ($openBatchTotals[$r->zengin_batch] ?? 0) + $r->totalFee();
+            }
+        }
+        foreach ($referrals as $rr) {
+            if ($rr->zengin_batch && empty($sealedBatches[$rr->zengin_batch])) {
+                $openBatchTotals[$rr->zengin_batch] = ($openBatchTotals[$rr->zengin_batch] ?? 0) + $rr->amount;
+            }
+        }
+        ksort($openBatchTotals);
+
         // 未割当分を振込先単位に集約
         $unassigned = []; // key => ['amount'=>int, 'monitorIds'=>[], 'collectionIds'=>[], 'referralIds'=>[]]
         $add = function (?string $key, string $type, int $id, int $amount) use (&$unassigned) {
@@ -168,20 +192,28 @@ class ZenginBatchService
         }
 
         // 既存バッチがまだ未処理(pending)のまま残っている振込先は、そのバッチに合流させる
+        // （この継続分も空き容量の計算に反映してからFFDに回す）
         $toPack = [];
         $assignedBatch = [];
         foreach ($unassigned as $key => $data) {
             $existing = $existingBatchByKey[$key] ?? null;
             if ($existing !== null && empty($sealedBatches[$existing])) {
                 $assignedBatch[$key] = $existing;
+                $openBatchTotals[$existing] = ($openBatchTotals[$existing] ?? 0) + $data['amount'];
             } else {
                 $toPack[$key] = $data['amount'];
             }
         }
 
-        // 新規振込先はFirst-Fit-Decreasingで300万円以内のバッチに詰める
+        // First-Fit-Decreasingで300万円以内のバッチに詰める。まだ全件pendingの既存バッチ
+        // （番号の若い順）を空きがある限り優先的に使い、それでも入りきらない分だけ新バッチにする
         arsort($toPack);
         $bins = [];
+        foreach ($openBatchTotals as $batchNo => $total) {
+            if ($total < self::LIMIT) {
+                $bins[] = ['total' => $total, 'keys' => [], 'batch' => $batchNo];
+            }
+        }
         foreach ($toPack as $key => $amount) {
             $placed = false;
             foreach ($bins as $i => $bin) {
@@ -193,15 +225,18 @@ class ZenginBatchService
                 }
             }
             if (!$placed) {
-                $bins[] = ['total' => $amount, 'keys' => [$key]];
+                $bins[] = ['total' => $amount, 'keys' => [$key], 'batch' => null];
             }
         }
 
         $n = $maxBatch;
         foreach ($bins as $bin) {
-            $n++;
+            if (empty($bin['keys'])) {
+                continue; // 既存バッチのうち今回新規割り当てが無かったものはスキップ
+            }
+            $batchNo = $bin['batch'] ?? ++$n;
             foreach ($bin['keys'] as $key) {
-                $assignedBatch[$key] = $n;
+                $assignedBatch[$key] = $batchNo;
             }
         }
 
