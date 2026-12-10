@@ -58,6 +58,21 @@ class Application extends Model
     public function statusLogs()      { return $this->hasMany(ApplicationStatusLog::class)->orderBy('created_at'); }
     public function lineMessageJobs() { return $this->hasMany(LineMessageJob::class); }
 
+    // この応募の継続前提合計購入回数（2 or 3）。コース指定設定で割り当てられたコースが
+    // 継続前提（course_type='継続前提'）ならそのcontinuation_countを優先し、無ければ
+    // 案件レベルのcontinuation_condition（Campaign::continuationRoundCount()）にフォールバックする。
+    // 案件自体には継続前提を設定せず、コース側だけで「n回定期便」のような継続前提を組んでいる
+    // 案件（例: BASE YAKISOBA）があり、これを見ずにcampaign側だけ参照すると3回目以降の継続報告の
+    // 候補が生成されず、会員が選択肢を見つけられず「その他報告」で代用してしまい、報告に商品名
+    // （campaign_id）が一切紐付かなくなるバグがあった（2026-12-10発覚・修正）
+    public function continuationRoundCount(): ?int
+    {
+        if ($this->course && $this->course->course_type === '継続前提') {
+            return (int) $this->course->continuation_count;
+        }
+        return $this->campaign?->continuationRoundCount();
+    }
+
     // statusが'completed'になった時点（管理画面の手動変更・CSVインポート・成果の手動追加、いずれの経路でも）で
     // 重複禁止商品側の未完了の応募を自動キャンセルする。changeStatus()経由だけでなく直接update()/create()する
     // 箇所（ImportService::importApplications()・ManualAdditionController::store()）もあるため、

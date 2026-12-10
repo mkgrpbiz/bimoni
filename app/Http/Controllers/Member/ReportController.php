@@ -73,7 +73,7 @@ class ReportController extends Controller
 
         $monitorContinuationOptions = collect();
         foreach ($allCompleted as $app) {
-            $roundCount = $app->campaign->continuationRoundCount();
+            $roundCount = $app->continuationRoundCount();
             $rounds = $roundCount ? range(2, $roundCount) : [null];
             foreach ($rounds as $round) {
                 if (!in_array($app->id . ':' . ($round ?? 'null'), $reportedContinuationKeys)) {

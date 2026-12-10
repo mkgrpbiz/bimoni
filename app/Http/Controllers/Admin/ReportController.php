@@ -69,14 +69,14 @@ class ReportController extends Controller
             ->map(fn($r) => $r->application_id . ':' . $r->continuation_round)
             ->all();
 
-        $candidateApplications = Application::with('campaign:id,title,continuation_condition')
+        $candidateApplications = Application::with(['campaign:id,title,continuation_condition', 'course'])
             ->where('user_id', $report->user_id)
             ->orderByDesc('applied_at')
             ->get();
 
         $linkableOptions = collect();
         foreach ($candidateApplications as $la) {
-            $roundCount = $la->campaign?->continuationRoundCount();
+            $roundCount = $la->continuationRoundCount();
             if ($roundCount) {
                 // 初回相当（round=null）は従来通り、他の報告が1件でも紐付いていれば除外
                 if (!$linkedApplicationIds->contains($la->id)) {
