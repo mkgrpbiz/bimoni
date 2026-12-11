@@ -54,7 +54,8 @@ class CampaignCourse extends Model
         return $this->hasMany(Application::class, 'course_id');
     }
 
-    // 単発=初回購入費のみ、継続前提（継続確定）=初回購入費+継続購入費2（3回前提の場合はさらに+継続購入費3）。
+    // 単発=初回購入費のみ、継続前提（継続確定）=初回購入費+継続購入費2（3回前提以上はさらに+継続購入費3、
+    // 4回前提はさらに+継続購入費4、常に無条件で加算＝確定額）。
     // 単発+継続判定有（継続するか未確定・確認する）は、継続購入費の合計に目標継続率を掛けた
     // 期待値を初回購入費に加算する（外側の加重平均で目標%が掛かるのと合わせて「コース利用率×継続率」の
     // 複合確率になる。1000円+継続購入費500円・目標継続率50%の例なら 1000 + 500×0.5 = 1250円）
@@ -62,8 +63,11 @@ class CampaignCourse extends Model
     {
         if ($this->course_type === '継続前提') {
             $cost = ($this->initial_purchase_fee ?? 0) + ($this->continuation_fee_2 ?? 0);
-            if ((int) $this->continuation_count === 3) {
+            if ((int) $this->continuation_count >= 3) {
                 $cost += ($this->continuation_fee_3 ?? 0);
+            }
+            if ((int) $this->continuation_count >= 4) {
+                $cost += ($this->continuation_fee_4 ?? 0);
             }
             return (float) $cost;
         }
