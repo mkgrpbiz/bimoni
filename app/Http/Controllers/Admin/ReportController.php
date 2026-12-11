@@ -205,7 +205,7 @@ class ReportController extends Controller
     {
         $request->validate([
             'application_id'     => 'required|exists:applications,id',
-            'continuation_round' => 'nullable|integer|in:2,3',
+            'continuation_round' => 'nullable|integer|in:2,3,4',
         ]);
 
         $application = Application::where('id', $request->application_id)

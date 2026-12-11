@@ -126,7 +126,7 @@ class ReportController extends Controller
             $rules['report_body'] = 'required|string|max:2000';
         } else {
             $rules['application_id']       = 'required|exists:applications,id';
-            $rules['continuation_round']   = 'nullable|integer|in:2,3';
+            $rules['continuation_round']   = 'nullable|integer|in:2,3,4';
             $rules['purchase_amount']      = 'required|integer|min:0';
             $rules['payment_method']       = 'required|string|max:50';
             $rules['payment_method_other'] = 'nullable|string|max:100';
