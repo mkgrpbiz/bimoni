@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Member;
 
 use App\Http\Controllers\Controller;
 use App\Models\Application;
+use App\Models\BannerSetting;
 use App\Models\CollectionReport;
 use App\Models\MonitorReport;
 use Illuminate\Support\Facades\Auth;
@@ -83,10 +84,12 @@ class MypageController extends Controller
             ->latest()
             ->get();
 
+        $bannerSettings = BannerSetting::current();
+
         return view('member.mypage.index', compact(
             'user', 'groups', 'applyingActive', 'applyingEnded', 'monitorReports', 'collectionReports',
             'payCurrentMonth', 'payNextMonth',
-            'payCurrentDate', 'payNextDate'
+            'payCurrentDate', 'payNextDate', 'bannerSettings'
         ));
     }
 }

@@ -44,6 +44,7 @@
                 'guide_pages'       => ['label' => 'ガイドページ管理', 'route' => 'admin.guide_pages.index'],
                 'ad_agency_shares'  => ['label' => '広告代理店共有管理', 'route' => 'admin.ad_agency_shares.index'],
                 'audit_logs'        => ['label' => '監査ログ', 'route' => 'admin.audit_logs.index'],
+                'banner_settings'   => ['label' => 'バナー設定', 'route' => 'admin.banner_settings.edit'],
             ],
         ];
     @endphp

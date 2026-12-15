@@ -36,10 +36,17 @@
 
     {{-- アクションボタン --}}
     <div class="space-y-3 mb-5">
+        @if($bannerSettings->referral_program_banner)
+        <a href="{{ route('member.referral_program') }}" class="block">
+            <img src="{{ asset('storage/' . $bannerSettings->referral_program_banner) }}" alt="お友達招待プログラム"
+                 class="w-full h-auto rounded-xl">
+        </a>
+        @else
         <a href="{{ route('member.referral_program') }}"
            class="block bg-white border-2 border-pink-500 text-gray-800 py-3 rounded-xl text-sm font-medium text-center">
             🎁 お友達招待プログラム
         </a>
+        @endif
         <a href="{{ route('member.reports.create') }}"
            class="block bg-pink-500 text-white py-3 rounded-xl text-sm font-medium text-center">
             📋 モニター報告をする

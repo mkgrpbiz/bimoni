@@ -246,6 +246,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('ad-agency-shares/create', [\App\Http\Controllers\Admin\AdAgencyShareController::class, 'create'])->name('ad_agency_shares.create');
         Route::post('ad-agency-shares', [\App\Http\Controllers\Admin\AdAgencyShareController::class, 'store'])->name('ad_agency_shares.store');
         Route::delete('ad-agency-shares/{adAgencyShareUser}', [\App\Http\Controllers\Admin\AdAgencyShareController::class, 'destroy'])->name('ad_agency_shares.destroy');
+
+        // バナー設定（会員ページのタイトル部分・ボタンを画像バナーに差し替えるための設定）
+        Route::get('banner-settings', [\App\Http\Controllers\Admin\BannerSettingController::class, 'edit'])->name('banner_settings.edit');
+        Route::put('banner-settings', [\App\Http\Controllers\Admin\BannerSettingController::class, 'update'])->name('banner_settings.update');
     });
 });
 

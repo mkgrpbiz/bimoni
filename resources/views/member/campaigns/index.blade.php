@@ -33,10 +33,15 @@
     {{-- 期間限定キャンペーン --}}
     @if($activeBonuses->isNotEmpty())
     <div class="mb-5">
+        @if($bannerSettings->campaign_title_banner)
+            <img src="{{ asset('storage/' . $bannerSettings->campaign_title_banner) }}" alt="キャンペーン実施中"
+                 class="w-full h-auto rounded-lg mb-3">
+        @else
         <div class="flex items-center gap-2 mb-3">
             <span class="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full animate-pulse">期間限定</span>
             <h2 class="text-sm font-bold text-gray-800">キャンペーン実施中</h2>
         </div>
+        @endif
         <div class="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x snap-mandatory">
             @foreach($activeBonuses as $bonus)
             @php $campaign = $bonus->campaign; $appliedStatus = $appliedIds->get($campaign->id); @endphp

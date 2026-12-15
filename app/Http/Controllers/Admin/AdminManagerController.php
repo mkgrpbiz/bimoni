@@ -42,6 +42,7 @@ class AdminManagerController extends Controller
             'guide_pages'           => 'ガイドページ管理',
             'ad_agency_shares'      => '広告代理店共有管理',
             'audit_logs'            => '監査ログ',
+            'banner_settings'       => 'バナー設定',
         ];
     }
 

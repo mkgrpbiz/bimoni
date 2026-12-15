@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Member;
 
 use App\Http\Controllers\Controller;
 use App\Models\Application;
+use App\Models\BannerSetting;
 use App\Models\Campaign;
 use App\Models\CampaignBonus;
 use App\Models\LineMessageJob;
@@ -46,7 +47,9 @@ class CampaignController extends Controller
             ->orderBy('invited_at')
             ->get();
 
-        return view('member.campaigns.index', compact('campaigns', 'campaignsByType', 'appliedIds', 'activeBonuses', 'scheduledApps'));
+        $bannerSettings = BannerSetting::current();
+
+        return view('member.campaigns.index', compact('campaigns', 'campaignsByType', 'appliedIds', 'activeBonuses', 'scheduledApps', 'bannerSettings'));
     }
 
     public function show(Campaign $campaign): View|RedirectResponse
