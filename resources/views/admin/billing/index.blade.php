@@ -2,6 +2,12 @@
 
 @section('title', '売上・請求管理')
 
+@if($mode === 'cumulative')
+@push('head')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+@endpush
+@endif
+
 @section('content')
 <div class="flex items-center gap-3 mb-5 flex-wrap">
     <h1 class="text-2xl font-bold text-gray-800">売上・請求管理</h1>
@@ -97,6 +103,24 @@
         </svg>
         未確定案件のみ表示
     </button>
+</div>
+@endif
+
+{{-- 2期累計の推移グラフ --}}
+@if($mode === 'cumulative')
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+    <div class="bg-white rounded-lg shadow p-4">
+        <h3 class="text-sm font-bold text-gray-700 mb-3">暫定売上・確定売上（{{ $cumulativePeriodLabel }}）</h3>
+        <canvas id="chart-billing-sales" height="200"></canvas>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <h3 class="text-sm font-bold text-gray-700 mb-3">合計成果反映数・合計確定件数（{{ $cumulativePeriodLabel }}）</h3>
+        <canvas id="chart-billing-count" height="200"></canvas>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <h3 class="text-sm font-bold text-gray-700 mb-3">確定率・売上確定率（{{ $cumulativePeriodLabel }}）</h3>
+        <canvas id="chart-billing-rate" height="200"></canvas>
+    </div>
 </div>
 @endif
 
@@ -376,5 +400,101 @@ document.getElementById('invoice-toggle')?.addEventListener('click', async funct
 document.querySelectorAll('.billing-confirmed-count').forEach(input => {
     input.addEventListener('input', () => recalcRow(input.closest('[data-campaign]')));
 });
+
+@if($mode === 'cumulative')
+const billingChartData = @json($cumulativeChartData);
+
+new Chart(document.getElementById('chart-billing-sales'), {
+    type: 'line',
+    data: {
+        labels: billingChartData.labels,
+        datasets: [
+            {
+                label: '暫定売上',
+                data: billingChartData.provisional,
+                borderColor: '#ec4899',
+                backgroundColor: 'rgba(236,72,153,0.08)',
+                tension: 0.3,
+                fill: true,
+            },
+            {
+                label: '確定売上',
+                data: billingChartData.confirmedSales,
+                borderColor: '#8b5cf6',
+                backgroundColor: 'rgba(139,92,246,0.08)',
+                tension: 0.3,
+                fill: true,
+            },
+        ],
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: v => '¥' + v.toLocaleString() } } },
+    },
+});
+
+new Chart(document.getElementById('chart-billing-count'), {
+    type: 'line',
+    data: {
+        labels: billingChartData.labels,
+        datasets: [
+            {
+                label: '合計成果反映数',
+                data: billingChartData.totalApproved,
+                borderColor: '#ec4899',
+                backgroundColor: 'rgba(236,72,153,0.08)',
+                tension: 0.3,
+                fill: true,
+            },
+            {
+                label: '合計確定件数',
+                data: billingChartData.totalConfirmed,
+                borderColor: '#8b5cf6',
+                backgroundColor: 'rgba(139,92,246,0.08)',
+                tension: 0.3,
+                fill: true,
+            },
+        ],
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: v => v.toLocaleString() + '件' } } },
+    },
+});
+
+new Chart(document.getElementById('chart-billing-rate'), {
+    type: 'line',
+    data: {
+        labels: billingChartData.labels,
+        datasets: [
+            {
+                label: '確定率',
+                data: billingChartData.confirmedCountRate,
+                borderColor: '#ec4899',
+                backgroundColor: 'rgba(236,72,153,0.08)',
+                tension: 0.3,
+                fill: true,
+                spanGaps: false,
+            },
+            {
+                label: '売上確定率',
+                data: billingChartData.salesConfirmedRate,
+                borderColor: '#8b5cf6',
+                backgroundColor: 'rgba(139,92,246,0.08)',
+                tension: 0.3,
+                fill: true,
+                spanGaps: false,
+            },
+        ],
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: v => v + '%' }, suggestedMax: 100 } },
+    },
+});
+@endif
 </script>
 @endsection

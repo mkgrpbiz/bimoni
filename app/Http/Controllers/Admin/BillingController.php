@@ -211,9 +211,10 @@ class BillingController extends Controller
         }
 
         $cumulativePeriodLabel = self::CUMULATIVE_PERIOD_LABEL;
+        $cumulativeChartData   = $mode === 'cumulative' ? $this->cumulativePeriodChartData() : null;
 
         return view('admin.billing.index', compact(
-            'rows', 'year', 'month', 'mode', 'months', 'cumulativePeriodLabel',
+            'rows', 'year', 'month', 'mode', 'months', 'cumulativePeriodLabel', 'cumulativeChartData',
             'invoiceEnabled', 'carryIn', 'carryOut',
             'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount',
             'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
@@ -296,6 +297,42 @@ class BillingController extends Controller
 
     // 累計選択肢のラベル（現在は「2期」固定。次の期が必要になったら手動で追加する）
     private const CUMULATIVE_PERIOD_LABEL = '2026/10〜2027/9（2期累計）';
+
+    // 「2期」は支払い月ベースで12ヶ月固定（MIN_PAYMENT_YEAR/MONTHが開始月）
+    private const CUMULATIVE_PERIOD_LENGTH_MONTHS = 12;
+
+    // 累計モードのグラフ用に、「2期」内の支払い月を1ヶ月ずつmonthStats()で集計する
+    // （まだ来ていない月は0/nullのまま出す。確定率・売上確定率はその月が全完了の場合のみ算出）
+    private function cumulativePeriodChartData(): array
+    {
+        $labels = [];
+        $provisional = [];
+        $confirmedSales = [];
+        $totalApproved = [];
+        $totalConfirmed = [];
+        $confirmedCountRate = [];
+        $salesConfirmedRate = [];
+
+        $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
+        for ($i = 0; $i < self::CUMULATIVE_PERIOD_LENGTH_MONTHS; $i++) {
+            $stats = $this->monthStats($cursor->year, $cursor->month);
+            $isFullyDone = $stats['rowCount'] > 0 && $stats['doneCount'] === $stats['rowCount'];
+
+            $labels[]          = $cursor->format('n') . '月';
+            $provisional[]     = $stats['provisional'];
+            $confirmedSales[]  = $stats['confirmedSales'];
+            $totalApproved[]   = $stats['totalApproved'];
+            $totalConfirmed[]  = $stats['totalConfirmed'];
+            $confirmedCountRate[] = $isFullyDone && $stats['totalApproved'] > 0
+                ? (int) round($stats['totalConfirmed'] / $stats['totalApproved'] * 100) : null;
+            $salesConfirmedRate[] = $isFullyDone && $stats['provisional'] > 0
+                ? (int) round($stats['confirmedSales'] / $stats['provisional'] * 100) : null;
+
+            $cursor->addMonthNoOverflow();
+        }
+
+        return compact('labels', 'provisional', 'confirmedSales', 'totalApproved', 'totalConfirmed', 'confirmedCountRate', 'salesConfirmedRate');
+    }
 
     // 確定率・売上確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
     // 暫定/確定売上・完了件数を、index()のメインループと同じ条件で計算する（画面表示用の$rowsは作らない軽量版）
