@@ -107,6 +107,7 @@ class BillingController extends Controller
             $expense        = $record->expense ?? 0;
             $note           = $record->note ?? '';
             $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
+            $isDone         = (bool) ($record->is_done ?? false);
 
             // 前月持越: 承認タイミングの都合で前月に「翌月請求件数」として退避された分を、
             // この月の暫定売上にそのまま合算する（スプレッド管理からの移行に合わせるため）
@@ -156,6 +157,7 @@ class BillingController extends Controller
                 'past_expense_amount' => $pastExpenseRecord->expense ?? null,
                 'carry_in_count'  => $carryInCount,
                 'next_month_billing_count' => $nextMonthBillingCount,
+                'is_done'         => $isDone,
             ]);
         }
 
@@ -179,6 +181,7 @@ class BillingController extends Controller
             'next_month_billing_count' => 'nullable|integer|min:0',
             'expense'                  => 'nullable|integer|min:0',
             'note'                     => 'nullable|string|max:1000',
+            'is_done'                  => 'nullable|boolean',
         ]);
 
         CampaignBillingRecord::updateOrCreate(
@@ -192,6 +195,7 @@ class BillingController extends Controller
                 'next_month_billing_count' => $validated['next_month_billing_count'] ?? 0,
                 'expense'                 => $validated['expense'] ?? 0,
                 'note'                    => $validated['note'] ?? null,
+                'is_done'                 => $validated['is_done'] ?? false,
                 'updated_by'              => Auth::id(),
             ]
         );

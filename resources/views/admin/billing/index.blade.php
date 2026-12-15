@@ -67,8 +67,9 @@
     <div class="divide-y" id="billing-rows" data-invoice-enabled="{{ $invoiceEnabled ? '1' : '0' }}">
         @forelse($rows as $row)
         @php $campaign = $row->campaign; @endphp
-        <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : '' }}" data-campaign="{{ $campaign->id }}"
-             data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}">
+        <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($row->is_done ? 'bg-green-50' : '') }}" data-campaign="{{ $campaign->id }}"
+             data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
+             data-done="{{ $row->is_done ? '1' : '0' }}">
             {{-- 上段 --}}
             <p class="font-medium text-gray-800 text-sm mb-2">
                 {{ $campaign->title }}
@@ -94,13 +95,13 @@
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">経費</p>
-                    <input type="number" min="0" value="{{ $row->expense }}"
-                           class="billing-expense border rounded px-2 py-1 text-sm w-28">
+                    <input type="number" min="0" value="{{ $row->expense }}" @disabled($row->is_done)
+                           class="billing-expense border rounded px-2 py-1 text-sm w-28 disabled:bg-gray-100 disabled:text-gray-500">
                 </div>
                 <div class="flex-1 min-w-[160px]">
                     <p class="text-xs text-gray-400">備考</p>
-                    <input type="text" value="{{ $row->note }}" maxlength="1000"
-                           class="billing-note border rounded px-2 py-1 text-sm w-full">
+                    <input type="text" value="{{ $row->note }}" maxlength="1000" @disabled($row->is_done)
+                           class="billing-note border rounded px-2 py-1 text-sm w-full disabled:bg-gray-100 disabled:text-gray-500">
                 </div>
             </div>
 
@@ -129,8 +130,8 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定件数</p>
-                    <input type="number" min="0" value="{{ $row->confirmed_count }}"
-                           class="billing-confirmed-count border rounded px-2 py-1 text-sm w-full">
+                    <input type="number" min="0" value="{{ $row->confirmed_count }}" @disabled($row->is_done)
+                           class="billing-confirmed-count border rounded px-2 py-1 text-sm w-full disabled:bg-gray-100 disabled:text-gray-500">
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定売上</p>
@@ -138,8 +139,8 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">翌月請求件数</p>
-                    <input type="number" min="0" value="{{ $row->next_month_billing_count }}"
-                           class="billing-next-month-count border rounded px-2 py-1 text-sm w-full">
+                    <input type="number" min="0" value="{{ $row->next_month_billing_count }}" @disabled($row->is_done)
+                           class="billing-next-month-count border rounded px-2 py-1 text-sm w-full disabled:bg-gray-100 disabled:text-gray-500">
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0">
@@ -149,8 +150,10 @@
                             class="text-xs {{ $row->is_all_denied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
                         {{ $row->is_all_denied ? '全否認中' : '全否認' }}
                     </button>
-                    <button onclick="saveBilling({{ $campaign->id }}, this)"
-                            class="text-xs bg-pink-500 text-white px-3 py-1 rounded hover:bg-pink-600">保存</button>
+                    <button onclick="toggleDone({{ $campaign->id }}, this)"
+                            class="billing-done-btn text-xs {{ $row->is_done ? 'bg-gray-500 text-white' : 'bg-pink-500 text-white' }} px-3 py-1 rounded hover:opacity-80">
+                        {{ $row->is_done ? '編集' : '完了' }}
+                    </button>
                 </div>
             </div>
         </div>
@@ -211,8 +214,23 @@ function recalcRow(block) {
     }
 }
 
-async function saveBilling(campaignId, btn) {
+function setDoneState(block, isDone) {
+    block.dataset.done = isDone ? '1' : '0';
+    block.querySelectorAll('.billing-expense, .billing-note, .billing-confirmed-count, .billing-next-month-count')
+        .forEach(input => { input.disabled = isDone; });
+
+    const isAllDenied = block.querySelector('[data-denied]')?.dataset.denied === '1';
+    block.classList.toggle('bg-green-50', isDone && !isAllDenied);
+
+    const btn = block.querySelector('.billing-done-btn');
+    btn.textContent = isDone ? '編集' : '完了';
+    btn.classList.toggle('bg-gray-500', isDone);
+    btn.classList.toggle('bg-pink-500', !isDone);
+}
+
+async function toggleDone(campaignId, btn) {
     const block = btn.closest('[data-campaign]');
+    const newDone = block.dataset.done !== '1';
     const year  = {{ $year }};
     const month = {{ $month }};
     const confirmedCount = block.querySelector('.billing-confirmed-count').value;
@@ -221,22 +239,18 @@ async function saveBilling(campaignId, btn) {
     const note = block.querySelector('.billing-note').value;
 
     btn.disabled = true;
-    btn.textContent = '…';
 
     const res = await fetch(`/admin/billing/${campaignId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, next_month_billing_count: nextMonthBillingCount, expense, note }),
+        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, next_month_billing_count: nextMonthBillingCount, expense, note, is_done: newDone }),
     });
 
     if (res.ok) {
         recalcRow(block);
-        btn.textContent = '✓';
-        btn.classList.replace('bg-pink-500', 'bg-green-500');
-        setTimeout(() => { btn.textContent = '保存'; btn.classList.replace('bg-green-500', 'bg-pink-500'); btn.disabled = false; }, 1500);
-    } else {
-        btn.textContent = 'エラー'; btn.disabled = false;
+        setDoneState(block, newDone);
     }
+    btn.disabled = false;
 }
 
 async function toggleDenied(campaignId, perfYear, perfMonth, btn) {
