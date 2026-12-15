@@ -57,7 +57,7 @@
 {{-- 売上内訳（アコーディオン） --}}
 <details class="bg-white rounded-lg shadow mb-5" open>
     <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
-        売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末支払い分" : '累計' }}）
+        売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末請求分" : '累計' }}）
         <span class="font-normal text-xs text-gray-400">※承認件数・暫定売上・全否認は承認反映管理と連動しています</span>
         @if($mode === 'cumulative')
             <span class="font-normal text-xs text-gray-400">※確定件数・経費・備考は{{ $year }}年{{ $month }}月分の入力です（承認件数・暫定売上のみ全期間合計）</span>
