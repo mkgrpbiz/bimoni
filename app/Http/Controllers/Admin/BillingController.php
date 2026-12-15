@@ -167,10 +167,23 @@ class BillingController extends Controller
         // 請求額 = 確定売上 - 前月繰越金 - 経費
         $billingAmount = $confirmedSales - $carryIn - $totalExpense;
 
+        // 売上確定進捗カード用の集計
+        $totalApprovedCount  = $rows->sum('approved_count');
+        $totalConfirmedCount = $rows->sum('confirmed_count');
+        $confirmedCountRate  = $totalApprovedCount > 0 ? (int) round($totalConfirmedCount / $totalApprovedCount * 100) : 0;
+        $salesConfirmedRate  = $provisionalSales > 0 ? (int) round($confirmedSales / $provisionalSales * 100) : 0;
+
+        $doneCampaignCount  = $rows->where('is_done', true)->count();
+        $totalCampaignCount = $rows->count();
+        $undoneCampaignCount = $totalCampaignCount - $doneCampaignCount;
+        $doneCampaignRate   = $totalCampaignCount > 0 ? (int) round($doneCampaignCount / $totalCampaignCount * 100) : 0;
+
         return view('admin.billing.index', compact(
             'rows', 'year', 'month', 'mode', 'months',
             'invoiceEnabled', 'carryIn', 'carryOut',
-            'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount'
+            'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount',
+            'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
+            'doneCampaignCount', 'totalCampaignCount', 'undoneCampaignCount', 'doneCampaignRate'
         ));
     }
 
