@@ -1,10 +1,10 @@
 @extends('layouts.admin')
 
-@section('title', '承認反映管理')
+@section('title', '成果反映管理')
 
 @section('content')
 <div class="flex items-center justify-between mb-5">
-    <h1 class="text-2xl font-bold text-gray-800">承認反映管理</h1>
+    <h1 class="text-2xl font-bold text-gray-800">成果反映管理</h1>
 
     <div class="flex items-center gap-3">
         <button onclick="saveSortOrder(this)"

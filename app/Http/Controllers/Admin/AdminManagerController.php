@@ -25,7 +25,7 @@ class AdminManagerController extends Controller
             'campaigns'             => '案件管理',
             'cancellation_settings' => '解約方法管理',
             'daily_slots'           => '日別件数管理',
-            'approval_reflections'  => '承認反映',
+            'approval_reflections'  => '成果反映管理',
             'campaign_bonuses'      => 'キャンペーン',
             'applications'          => '応募管理',
             'proposal_reservations' => '打診予約',

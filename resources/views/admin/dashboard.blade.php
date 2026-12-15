@@ -149,7 +149,7 @@ $pm = $prevMetrics;
         ['label' => '応募数',   'value' => $m['applied'],        'prev' => $pm['applied'],        'prefix' => '',  'suffix' => '件', 'color' => 'text-purple-600'],
         ['label' => '実施数',   'value' => $m['completed'],      'prev' => $pm['completed'],      'prefix' => '',  'suffix' => '件', 'color' => 'text-blue-600'],
         ['label' => '報告数',   'value' => $m['reported'],       'prev' => $pm['reported'],       'prefix' => '',  'suffix' => '件', 'color' => 'text-indigo-600'],
-        ['label' => '承認数',   'value' => $m['approvedCount'],  'prev' => $pm['approvedCount'],  'prefix' => '',  'suffix' => '件', 'color' => 'text-green-600'],
+        ['label' => '成果反映数', 'value' => $m['approvedCount'],  'prev' => $pm['approvedCount'],  'prefix' => '',  'suffix' => '件', 'color' => 'text-green-600'],
     ];
     @endphp
     @foreach($cards as $card)

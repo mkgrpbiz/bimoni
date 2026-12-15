@@ -18,7 +18,7 @@
                 'cancellation_settings' => ['label' => '解約方法管理', 'route' => 'admin.cancellation_settings.index'],
                 'daily_slots'           => ['label' => '日別件数管理', 'route' => 'admin.daily_slots.index'],
                 'campaign_bonuses'      => ['label' => 'キャンペーン', 'route' => 'admin.campaign_bonuses.index'],
-                'approval_reflections'  => ['label' => '承認反映',     'route' => 'admin.approval_reflections.index'],
+                'approval_reflections'  => ['label' => '成果反映管理', 'route' => 'admin.approval_reflections.index'],
             ],
             '応募・打診関連' => [
                 'applications'          => ['label' => '応募管理', 'route' => 'admin.applications.index'],

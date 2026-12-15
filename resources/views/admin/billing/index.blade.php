@@ -59,7 +59,7 @@
 {{-- 売上確定状況サマリーカード --}}
 <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">合計承認件数</p>
+        <p class="text-xs text-gray-700 mb-1">合計成果反映数</p>
         <p class="text-xl font-bold text-gray-800">{{ number_format($totalApprovedCount) }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
@@ -104,9 +104,9 @@
 <details class="bg-white rounded-lg shadow mb-5" {{ $mode === 'cumulative' ? '' : 'open' }}>
     <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
         売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末請求分" : '累計' }}）
-        <span class="font-normal text-xs text-gray-400">※承認件数・暫定売上・全否認は承認反映管理と連動しています</span>
+        <span class="font-normal text-xs text-gray-400">※成果反映数・暫定売上・全否認は成果反映管理と連動しています</span>
         @if($mode === 'cumulative')
-            <span class="font-normal text-xs text-gray-400">※確定件数・経費・備考は{{ $year }}年{{ $month }}月分の入力です（承認件数・暫定売上のみ全期間合計）</span>
+            <span class="font-normal text-xs text-gray-400">※確定件数・経費・備考は{{ $year }}年{{ $month }}月分の入力です（成果反映数・暫定売上のみ全期間合計）</span>
         @endif
     </summary>
 
@@ -155,7 +155,7 @@
             <div class="flex items-end gap-4">
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">
-                        承認件数
+                        成果反映数
                         @if($mode === 'monthly' && $row->perf_year)
                             <span class="text-gray-300">（{{ $row->perf_year }}年{{ $row->perf_month }}月実績）</span>
                         @elseif($mode === 'cumulative')
@@ -197,7 +197,7 @@
                 <div class="flex items-center gap-2 shrink-0">
                     <button onclick="toggleDenied({{ $campaign->id }}, {{ $row->perf_year }}, {{ $row->perf_month }}, this)"
                             data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
-                            title="承認反映管理（{{ $row->perf_year }}年{{ $row->perf_month }}月分）と連動します"
+                            title="成果反映管理（{{ $row->perf_year }}年{{ $row->perf_month }}月分）と連動します"
                             class="text-xs {{ $row->is_all_denied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
                         {{ $row->is_all_denied ? '全否認中' : '全否認' }}
                     </button>
