@@ -35,7 +35,7 @@
 @endif
 
 {{-- サマリーカード --}}
-<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+<div class="grid grid-cols-2 md:grid-cols-{{ $mode === 'cumulative' ? 4 : 5 }} gap-3 mb-5">
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">暫定売上</p>
         <p class="text-xl font-bold text-gray-800">¥{{ number_format($provisionalSales) }}</p>
@@ -47,10 +47,12 @@
             <p class="text-xs text-gray-400">（インボイス調整２％控除済）</p>
         @endif
     </div>
+    @if($mode !== 'cumulative')
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">前月繰越金</p>
         <p class="text-xl font-bold text-gray-800">¥{{ number_format($carryIn) }}</p>
     </div>
+    @endif
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">経費</p>
         <p class="text-xl font-bold text-red-600">¥{{ number_format($totalExpense) }}</p>
@@ -72,16 +74,17 @@
         <p class="text-xl font-bold text-gray-800">{{ number_format($totalConfirmedCount) }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">確定率<span class="text-gray-400">（全確定で計算）</span></p>
+        <p class="text-xs text-gray-700 mb-1">確定率<span class="text-gray-400">（{{ $mode === 'cumulative' ? '全確定月のみで計算' : '全確定で計算' }}）</span></p>
         <p class="text-xl font-bold text-gray-800">{{ $confirmedCountRate === null ? '－' : $confirmedCountRate.'%' }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">売上確定率<span class="text-gray-400">（全確定で計算）</span></p>
+        <p class="text-xs text-gray-700 mb-1">売上確定率<span class="text-gray-400">（{{ $mode === 'cumulative' ? '全確定月のみで計算' : '全確定で計算' }}）</span></p>
         <p class="text-xl font-bold text-gray-800">{{ $salesConfirmedRate === null ? '－' : $salesConfirmedRate.'%' }}</p>
     </div>
 </div>
 
 {{-- 売上確定進捗 --}}
+@if($mode !== 'cumulative')
 <div class="bg-white rounded-lg shadow p-4 mb-5">
     <div class="flex items-center justify-between mb-3">
         <p class="font-bold text-gray-800">売上確定進捗</p>
@@ -102,9 +105,10 @@
         未確定案件のみ表示
     </button>
 </div>
+@endif
 
 {{-- 売上内訳（アコーディオン） --}}
-<details class="bg-white rounded-lg shadow mb-5" open>
+<details class="bg-white rounded-lg shadow mb-5" {{ $mode === 'cumulative' ? '' : 'open' }}>
     <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
         売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末請求分" : '累計' }}）
         <span class="font-normal text-xs text-gray-400">※承認件数・暫定売上・全否認は承認反映管理と連動しています</span>
