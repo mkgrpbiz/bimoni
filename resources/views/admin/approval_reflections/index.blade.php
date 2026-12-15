@@ -97,6 +97,7 @@
             $reflectCount   = $ref?->reflection_count ?? 0;
             $isAllDenied    = $allDeniedCampaignIds->contains($campaign->id);
             $isReferralDenied = $referralDeniedCampaignIds->contains($campaign->id);
+            $isClosingPassed  = $closingPassedCampaignIds->contains($campaign->id);
             $sales          = $reflectCount * ($campaign->campaign_unit_price ?? 0);
             $gross          = $reflectCount * ($campaign->gross_profit ?? 0);
             @endphp
@@ -125,7 +126,7 @@
                         <span class="ml-1 text-xs bg-orange-500 text-white px-1.5 py-0.5 rounded">紹介全否認</span>
                     @endif
                 </td>
-                <td class="px-3 py-3 text-center text-gray-600">{{ $campaign->closing_date ?? '-' }}</td>
+                <td class="px-3 py-3 text-center {{ $isClosingPassed ? 'bg-green-100 text-green-800 font-bold' : 'text-gray-600' }}">{{ $campaign->closing_date ?? '-' }}</td>
                 <td class="px-3 py-3 text-center text-gray-600">{{ $campaign->payment_timing ?? '-' }}</td>
                 <td class="px-3 py-3 text-center text-gray-800">{{ $completedCount }}</td>
                 <td class="px-3 py-3 text-center text-gray-800">{{ $approvedCount }}</td>

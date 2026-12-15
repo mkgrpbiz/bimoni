@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\CampaignApprovalReflection;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -43,20 +44,46 @@ class ApprovalReflectionController extends Controller
         }
 
         // 応募の実施完了数・承認済数 (期間フィルター・旧体制期間除外)
-        $applicationStats = \App\Models\Application::selectRaw('
-                campaign_id,
-                SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count,
-                SUM(CASE WHEN status IN (\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as approved_count
-            ')
-            ->when($mode === 'monthly', function ($q) use ($year, $month) {
-                $q->whereYear('completed_at', $year)->whereMonth('completed_at', $month);
-            })
-            ->when($mode !== 'monthly', function ($q) use ($excludeDateSql) {
-                $q->whereRaw($excludeDateSql);
-            })
-            ->groupBy('campaign_id')
-            ->get()
-            ->keyBy('campaign_id');
+        // 締め日が20日/25日の案件は、完了日が締め日の翌日〜月末の分を翌月の期間として扱う
+        // （月末締めの案件はこれまで通り暦月そのまま）。closing_dateの種類ごとに集計範囲が
+        // 変わるため、1クエリでは出せず種類別に分けて集計して合算する。
+        // 累計モードは月で区切らず全期間を合算するだけなので締め日の影響を受けず、従来通り
+        if ($mode === 'monthly') {
+            $applicationStatsCollection = collect();
+            foreach ($campaigns->groupBy(fn ($c) => $c->closing_date ?? '月末') as $closingDate => $group) {
+                [$start, $end] = $this->closingWindow($closingDate, $year, $month);
+                $rows = \App\Models\Application::selectRaw('
+                        campaign_id,
+                        SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count,
+                        SUM(CASE WHEN status IN (\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as approved_count
+                    ')
+                    ->whereIn('campaign_id', $group->pluck('id'))
+                    ->whereBetween('completed_at', [$start, $end])
+                    ->groupBy('campaign_id')
+                    ->get();
+                $applicationStatsCollection = $applicationStatsCollection->merge($rows);
+            }
+            $applicationStats = $applicationStatsCollection->keyBy('campaign_id');
+        } else {
+            $applicationStats = \App\Models\Application::selectRaw('
+                    campaign_id,
+                    SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count,
+                    SUM(CASE WHEN status IN (\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as approved_count
+                ')
+                ->whereRaw($excludeDateSql)
+                ->groupBy('campaign_id')
+                ->get()
+                ->keyBy('campaign_id');
+        }
+
+        // 締め日が過ぎたかどうか（今日の日付 > この期間の締め日）。月次モードのみ意味を持つ
+        // （締日の翌日から分かりやすいように一覧で緑表示するための判定）
+        $closingPassedCampaignIds = collect();
+        if ($mode === 'monthly') {
+            $closingPassedCampaignIds = $campaigns->filter(function ($c) use ($year, $month) {
+                return now()->gt($this->closingDateForPeriod($c->closing_date, $year, $month));
+            })->pluck('id');
+        }
 
         // 全否認キャンペーンID。is_all_deniedは月ごとの実績フラグなので、月次表示では選択中の月だけに
         // 絞る（他の月まで巻き込むと表示・トグルの両方でおかしくなる。2026-09-29修正）。
@@ -110,7 +137,8 @@ class ApprovalReflectionController extends Controller
 
         return view('admin.approval_reflections.index', compact(
             'campaigns', 'reflections', 'applicationStats',
-            'year', 'month', 'mode', 'months', 'allDeniedCampaignIds', 'referralDeniedCampaignIds', 'addableCampaigns'
+            'year', 'month', 'mode', 'months', 'allDeniedCampaignIds', 'referralDeniedCampaignIds', 'addableCampaigns',
+            'closingPassedCampaignIds'
         ));
     }
 
@@ -197,6 +225,37 @@ class ApprovalReflectionController extends Controller
         $reflection->update(['referral_all_denied' => $newVal, 'updated_by' => Auth::id()]);
 
         return response()->json(['referral_all_denied' => $newVal]);
+    }
+
+    // closing_dateに応じて、表示中の期間（$year/$month）に対応する完了日の集計範囲を返す。
+    // 20日/25日締めは「前月の締め日翌日〜今月の締め日」を今月分として扱う（月末締めは暦月そのまま）
+    private function closingWindow(?string $closingDate, int $year, int $month): array
+    {
+        $monthStart = Carbon::createFromDate($year, $month, 1);
+
+        return match ($closingDate) {
+            '20日' => [
+                $monthStart->copy()->subMonthNoOverflow()->day(21)->startOfDay(),
+                $monthStart->copy()->day(20)->endOfDay(),
+            ],
+            '25日' => [
+                $monthStart->copy()->subMonthNoOverflow()->day(26)->startOfDay(),
+                $monthStart->copy()->day(25)->endOfDay(),
+            ],
+            default => [
+                $monthStart->copy()->startOfDay(),
+                $monthStart->copy()->endOfMonth()->endOfDay(),
+            ],
+        };
+    }
+
+    // closingWindow()の終了日時そのもの（＝この期間の締め日）。今日がこれを過ぎていれば
+    // この期間の実績は確定済みとみなせる
+    private function closingDateForPeriod(?string $closingDate, int $year, int $month): Carbon
+    {
+        [, $end] = $this->closingWindow($closingDate, $year, $month);
+
+        return $end;
     }
 
     private function getAvailableMonths(): array
