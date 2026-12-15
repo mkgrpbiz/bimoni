@@ -43,6 +43,9 @@
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">確定売上</p>
         <p class="text-xl font-bold text-pink-600">¥{{ number_format($confirmedSales) }}</p>
+        @if(!$invoiceEnabled)
+            <p class="text-xs text-gray-400">（インボイス調整２％控除済）</p>
+        @endif
     </div>
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">前月繰越金</p>
@@ -139,7 +142,12 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定売上</p>
-                    <p class="text-sm font-bold text-pink-600 billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</p>
+                    <p class="text-sm font-bold text-pink-600">
+                        <span class="billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</span>
+                        @if(!$invoiceEnabled)
+                            <span class="billing-confirmed-sales-note text-xs text-gray-400 font-normal">（インボイス調整２％控除済）</span>
+                        @endif
+                    </p>
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">翌月請求件数</p>
