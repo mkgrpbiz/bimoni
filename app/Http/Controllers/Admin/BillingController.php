@@ -97,8 +97,18 @@ class BillingController extends Controller
             $confirmedCount = $record->confirmed_count ?? 0;
             $expense        = $record->expense ?? 0;
             $note           = $record->note ?? '';
+            $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
 
-            if ($approvedCount < 1 && !$record) continue;
+            // 前月持越: 承認タイミングの都合で前月に「翌月請求件数」として退避された分を、
+            // この月の暫定売上にそのまま合算する（スプレッド管理からの移行に合わせるため）
+            $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
+            $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+                ->where('payment_year', $prev->year)
+                ->where('payment_month', $prev->month)
+                ->first();
+            $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
+
+            if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
 
             // 直近で経費を入力した過去の月（現在表示中の月より前）を案件名の横に参考表示する
             $pastExpenseRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
@@ -113,7 +123,7 @@ class BillingController extends Controller
                 ->first();
 
             $unitPrice = $campaign->campaign_unit_price ?? 0;
-            $provisional = $isAllDenied ? 0 : (int) round($approvedCount * $unitPrice * $invoiceMultiplier);
+            $provisional = $isAllDenied ? 0 : (int) round(($approvedCount + $carryInCount) * $unitPrice * $invoiceMultiplier);
             $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
 
             $provisionalSales += $provisional;
@@ -133,6 +143,8 @@ class BillingController extends Controller
                 'perf_month'      => $perfMonth,
                 'past_expense_month'  => $pastExpenseRecord->payment_month ?? null,
                 'past_expense_amount' => $pastExpenseRecord->expense ?? null,
+                'carry_in_count'  => $carryInCount,
+                'next_month_billing_count' => $nextMonthBillingCount,
             ]);
         }
 
@@ -150,11 +162,12 @@ class BillingController extends Controller
         $this->ensureBillingAccess();
 
         $validated = $request->validate([
-            'year'            => 'required|integer|min:2020|max:2099',
-            'month'           => 'required|integer|min:1|max:12',
-            'confirmed_count' => 'required|integer|min:0',
-            'expense'         => 'nullable|integer|min:0',
-            'note'            => 'nullable|string|max:1000',
+            'year'                     => 'required|integer|min:2020|max:2099',
+            'month'                    => 'required|integer|min:1|max:12',
+            'confirmed_count'          => 'required|integer|min:0',
+            'next_month_billing_count' => 'nullable|integer|min:0',
+            'expense'                  => 'nullable|integer|min:0',
+            'note'                     => 'nullable|string|max:1000',
         ]);
 
         CampaignBillingRecord::updateOrCreate(
@@ -164,10 +177,11 @@ class BillingController extends Controller
                 'payment_month' => $validated['month'],
             ],
             [
-                'confirmed_count' => $validated['confirmed_count'],
-                'expense'         => $validated['expense'] ?? 0,
-                'note'            => $validated['note'] ?? null,
-                'updated_by'      => Auth::id(),
+                'confirmed_count'          => $validated['confirmed_count'],
+                'next_month_billing_count' => $validated['next_month_billing_count'] ?? 0,
+                'expense'                 => $validated['expense'] ?? 0,
+                'note'                    => $validated['note'] ?? null,
+                'updated_by'              => Auth::id(),
             ]
         );
 

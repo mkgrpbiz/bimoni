@@ -8,7 +8,7 @@ class CampaignBillingRecord extends Model
 {
     protected $fillable = [
         'campaign_id', 'payment_year', 'payment_month',
-        'confirmed_count', 'expense', 'note', 'updated_by',
+        'confirmed_count', 'next_month_billing_count', 'expense', 'note', 'updated_by',
     ];
 
     public function campaign() { return $this->belongsTo(Campaign::class); }

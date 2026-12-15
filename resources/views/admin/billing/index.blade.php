@@ -117,6 +117,12 @@
                     </p>
                     <p class="text-sm font-medium text-gray-800">{{ $row->approved_count }}</p>
                 </div>
+                @if($row->carry_in_count > 0)
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400">前月持越</p>
+                    <p class="text-sm font-medium text-gray-800">{{ $row->carry_in_count }}</p>
+                </div>
+                @endif
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">暫定売上</p>
                     <p class="text-sm font-medium text-gray-800 billing-provisional">¥{{ number_format($row->provisional) }}</p>
@@ -129,6 +135,11 @@
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定売上</p>
                     <p class="text-sm font-bold text-pink-600 billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</p>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400">翌月請求件数</p>
+                    <input type="number" min="0" value="{{ $row->next_month_billing_count }}"
+                           class="billing-next-month-count border rounded px-2 py-1 text-sm w-full">
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0">
@@ -205,6 +216,7 @@ async function saveBilling(campaignId, btn) {
     const year  = {{ $year }};
     const month = {{ $month }};
     const confirmedCount = block.querySelector('.billing-confirmed-count').value;
+    const nextMonthBillingCount = block.querySelector('.billing-next-month-count').value;
     const expense = block.querySelector('.billing-expense').value;
     const note = block.querySelector('.billing-note').value;
 
@@ -214,7 +226,7 @@ async function saveBilling(campaignId, btn) {
     const res = await fetch(`/admin/billing/${campaignId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, expense, note }),
+        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, next_month_billing_count: nextMonthBillingCount, expense, note }),
     });
 
     if (res.ok) {
