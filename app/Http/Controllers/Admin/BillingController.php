@@ -20,8 +20,16 @@ class BillingController extends Controller
     // 承認反映管理（CampaignApprovalReflection）と同じ、旧体制期間を除外するSQL条件
     private const EXCLUDE_PERIOD_SQL = "(period_year > 2026 OR (period_year = 2026 AND period_month >= 2))";
 
+    // 売上・請求管理は一旦本人（黒川さん）だけに限定する暫定措置。他の管理者がURLを直接叩いても弾く。
+    private function ensureBillingAccess(): void
+    {
+        abort_unless(Auth::guard('web')->user()?->canAccessMenu('billing'), 403);
+    }
+
     public function index(Request $request)
     {
+        $this->ensureBillingAccess();
+
         $year  = (int)($request->input('year',  now()->year));
         $month = (int)($request->input('month', now()->month));
         $mode  = $request->input('mode', 'monthly'); // monthly or cumulative
@@ -125,6 +133,8 @@ class BillingController extends Controller
 
     public function update(Request $request, Campaign $campaign)
     {
+        $this->ensureBillingAccess();
+
         $validated = $request->validate([
             'year'            => 'required|integer|min:2020|max:2099',
             'month'           => 'required|integer|min:1|max:12',
@@ -152,6 +162,8 @@ class BillingController extends Controller
 
     public function updateCarryover(Request $request)
     {
+        $this->ensureBillingAccess();
+
         $validated = $request->validate([
             'year'   => 'required|integer|min:2020|max:2099',
             'month'  => 'required|integer|min:1|max:12',
@@ -168,6 +180,8 @@ class BillingController extends Controller
 
     public function updateInvoiceSetting(Request $request)
     {
+        $this->ensureBillingAccess();
+
         $validated = $request->validate([
             'year'            => 'required|integer|min:2020|max:2099',
             'month'           => 'required|integer|min:1|max:12',
