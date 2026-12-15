@@ -61,49 +61,46 @@
     </div>
 </div>
 
+{{-- 売上確定状況サマリーカード --}}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">合計承認件数</p>
+        <p class="text-xl font-bold text-gray-800">{{ number_format($totalApprovedCount) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">合計確定件数</p>
+        <p class="text-xl font-bold text-gray-800">{{ number_format($totalConfirmedCount) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">確定率</p>
+        <p class="text-xl font-bold text-gray-800">{{ $confirmedCountRate }}%</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">売上確定率</p>
+        <p class="text-xl font-bold text-gray-800">{{ $salesConfirmedRate }}%</p>
+    </div>
+</div>
+
 {{-- 売上確定進捗 --}}
 <div class="bg-white rounded-lg shadow p-4 mb-5">
     <div class="flex items-center justify-between mb-3">
         <p class="font-bold text-gray-800">売上確定進捗</p>
         <p class="font-bold text-gray-800 text-lg">{{ $doneCampaignCount }} / {{ $totalCampaignCount }}案件</p>
     </div>
-
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 pb-4 border-b">
-        <div>
-            <p class="text-xs text-gray-700 mb-1">合計承認件数</p>
-            <p class="text-sm font-bold text-gray-800">{{ number_format($totalApprovedCount) }}</p>
-        </div>
-        <div>
-            <p class="text-xs text-gray-700 mb-1">合計確定件数</p>
-            <p class="text-sm font-bold text-gray-800">{{ number_format($totalConfirmedCount) }}</p>
-        </div>
-        <div>
-            <p class="text-xs text-gray-700 mb-1">確定率</p>
-            <p class="text-sm font-bold text-gray-800">{{ $confirmedCountRate }}%</p>
-        </div>
-        <div>
-            <p class="text-xs text-gray-700 mb-1">売上確定率</p>
-            <p class="text-sm font-bold text-gray-800">{{ $salesConfirmedRate }}%</p>
-        </div>
+    <div class="w-full bg-gray-200 rounded-full h-2 mb-2">
+        <div class="bg-pink-500 h-2 rounded-full" style="width: {{ $doneCampaignRate }}%"></div>
     </div>
-
-    <div>
-        <p class="text-xs text-gray-500 mb-2">売上確定状況</p>
-        <div class="w-full bg-gray-200 rounded-full h-2 mb-2">
-            <div class="bg-pink-500 h-2 rounded-full" style="width: {{ $doneCampaignRate }}%"></div>
-        </div>
-        <div class="flex items-center justify-between mb-3 text-sm">
-            <span class="text-gray-600">確定済み：{{ $doneCampaignCount }}件</span>
-            <span class="text-amber-700 font-bold">未確定：{{ $undoneCampaignCount }}件</span>
-        </div>
-        <button type="button" id="undone-filter-toggle" onclick="toggleUndoneFilter(this)"
-                class="w-full flex items-center justify-center gap-2 border rounded-lg py-2 text-sm text-gray-600 hover:bg-gray-50">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v6l-4 2v-8L3 4z"/>
-            </svg>
-            未確定案件のみ表示
-        </button>
+    <div class="flex items-center justify-between mb-3 text-sm">
+        <span class="text-gray-600">確定済み：{{ $doneCampaignCount }}件</span>
+        <span class="text-amber-700 font-bold">未確定：{{ $undoneCampaignCount }}件</span>
     </div>
+    <button type="button" id="undone-filter-toggle" onclick="toggleUndoneFilter(this)"
+            class="w-full flex items-center justify-center gap-2 border rounded-lg py-2 text-sm text-gray-600 hover:bg-gray-50">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v6l-4 2v-8L3 4z"/>
+        </svg>
+        未確定案件のみ表示
+    </button>
 </div>
 
 {{-- 売上内訳（アコーディオン） --}}
