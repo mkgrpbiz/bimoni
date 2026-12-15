@@ -64,7 +64,7 @@
         @endif
     </summary>
 
-    <div class="divide-y" id="billing-rows">
+    <div class="divide-y" id="billing-rows" data-invoice-enabled="{{ $invoiceEnabled ? '1' : '0' }}">
         @forelse($rows as $row)
         @php $campaign = $row->campaign; @endphp
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : '' }}" data-campaign="{{ $campaign->id }}"
@@ -183,7 +183,9 @@ function syncMonth(sel) {
 
 function recalcRow(block) {
     const unitPrice = parseInt(block.dataset.unitPrice) || 0;
-    const invoiceOn = document.getElementById('invoice-toggle').dataset.enabled === '1';
+    // invoice-toggleは月次モードの繰り越し金セクション内にしか存在しないため、
+    // 常に存在するbilling-rowsコンテナ側の値を参照する（累計モードでも動くように）
+    const invoiceOn = document.getElementById('billing-rows').dataset.invoiceEnabled === '1';
     const multiplier = invoiceOn ? 1 : 0.98;
     const denied = block.querySelector('[data-denied]')?.dataset.denied === '1';
 
