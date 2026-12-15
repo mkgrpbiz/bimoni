@@ -258,24 +258,65 @@ class ApprovalReflectionController extends Controller
         return $end;
     }
 
+    // 月選択プルダウンの候補。締め日20日/25日の案件は、完了日が締め日を過ぎていれば
+    // 翌月の期間として扱う（closingWindow()/shiftedPeriod()は表裏の関係、常に一致させること）。
+    // 単純に完了日の暦月でグループ化すると、締め日を過ぎた直後の数日分のデータが存在していても
+    // 「翌月」の選択肢自体が出てこない（実際の完了日はまだ今月のカレンダー上の日付のため）
     private function getAvailableMonths(): array
     {
-        $months = \App\Models\Application::whereNotNull('completed_at')
-            ->whereRaw("completed_at >= '2026-02-01'")
-            ->selectRaw('YEAR(completed_at) as y, MONTH(completed_at) as m')
-            ->groupBy('y', 'm')
-            ->orderByDesc('y')->orderByDesc('m')
-            ->get()
-            ->map(fn($r) => ['year' => (int)$r->y, 'month' => (int)$r->m, 'label' => \Carbon\Carbon::createFromDate($r->y, $r->m, 1)->format('Y年n月')])
-            ->toArray();
+        $periodKeys = collect();
 
-        // 当月がまだ実施完了0件でも選べるよう、含まれていなければ先頭に追加
-        $nowY = now()->year;
-        $nowM = now()->month;
-        if (!collect($months)->contains(fn($m) => $m['year'] === $nowY && $m['month'] === $nowM)) {
-            array_unshift($months, ['year' => $nowY, 'month' => $nowM, 'label' => now()->format('Y年n月')]);
+        $campaignsByClosing = Campaign::select('id', 'closing_date')
+            ->get()
+            ->groupBy(fn ($c) => $c->closing_date ?? '月末');
+
+        foreach ($campaignsByClosing as $closingDate => $group) {
+            $ids = $group->pluck('id');
+            if ($ids->isEmpty()) {
+                continue;
+            }
+
+            $rows = \App\Models\Application::whereIn('campaign_id', $ids)
+                ->whereNotNull('completed_at')
+                ->whereRaw("completed_at >= '2026-02-01'")
+                ->selectRaw('DISTINCT YEAR(completed_at) as y, MONTH(completed_at) as m, DAY(completed_at) as d')
+                ->get();
+
+            foreach ($rows as $row) {
+                [$py, $pm] = $this->shiftedPeriod($closingDate, (int) $row->y, (int) $row->m, (int) $row->d);
+                $periodKeys->push(sprintf('%04d-%02d', $py, $pm));
+            }
         }
 
-        return $months;
+        // 当月がまだ実施完了0件でも選べるよう、常に候補に含める
+        $periodKeys->push(now()->format('Y-m'));
+
+        return $periodKeys->unique()->sortDesc()->map(function ($key) {
+            [$y, $m] = explode('-', $key);
+            return [
+                'year'  => (int) $y,
+                'month' => (int) $m,
+                'label' => Carbon::createFromDate((int) $y, (int) $m, 1)->format('Y年n月'),
+            ];
+        })->values()->toArray();
+    }
+
+    // 完了日(y,m,d)が、この締め日種別の下で実際にどの期間（年,月）に属するかを返す。
+    // closingWindow()と表裏の関係にあり、ロジックは必ず一致させること
+    private function shiftedPeriod(?string $closingDate, int $y, int $m, int $d): array
+    {
+        $cutoff = match ($closingDate) {
+            '20日' => 20,
+            '25日' => 25,
+            default => null,
+        };
+
+        if ($cutoff === null || $d <= $cutoff) {
+            return [$y, $m];
+        }
+
+        $next = Carbon::createFromDate($y, $m, 1)->addMonthNoOverflow();
+
+        return [$next->year, $next->month];
     }
 }
