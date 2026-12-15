@@ -65,8 +65,15 @@ class ApprovalReflectionController extends Controller
             $allDeniedCampaignIds = CampaignApprovalReflection::where('is_all_denied', true)
                 ->where('period_year', $year)->where('period_month', $month)
                 ->pluck('campaign_id')->unique();
+            // 紹介全否認: 全否認とは別の特殊パターン（売上は通常通り計上するが紹介報酬だけ出せない月）
+            $referralDeniedCampaignIds = CampaignApprovalReflection::where('referral_all_denied', true)
+                ->where('period_year', $year)->where('period_month', $month)
+                ->pluck('campaign_id')->unique();
         } else {
             $allDeniedCampaignIds = CampaignApprovalReflection::where('is_all_denied', true)
+                ->whereRaw($excludePeriodSql)
+                ->pluck('campaign_id')->unique();
+            $referralDeniedCampaignIds = CampaignApprovalReflection::where('referral_all_denied', true)
                 ->whereRaw($excludePeriodSql)
                 ->pluck('campaign_id')->unique();
         }
@@ -103,7 +110,7 @@ class ApprovalReflectionController extends Controller
 
         return view('admin.approval_reflections.index', compact(
             'campaigns', 'reflections', 'applicationStats',
-            'year', 'month', 'mode', 'months', 'allDeniedCampaignIds', 'addableCampaigns'
+            'year', 'month', 'mode', 'months', 'allDeniedCampaignIds', 'referralDeniedCampaignIds', 'addableCampaigns'
         ));
     }
 
@@ -169,6 +176,27 @@ class ApprovalReflectionController extends Controller
         $reflection->update(['is_all_denied' => $newVal, 'updated_by' => Auth::id()]);
 
         return response()->json(['is_all_denied' => $newVal]);
+    }
+
+    // 紹介全否認: 全否認ではないが、代理店への紹介報酬だけ出せない特殊パターン用。
+    // 売上・ダッシュボードには一切影響しない（is_all_deniedとは別の独立したフラグ）
+    public function toggleReferralDenied(Request $request, Campaign $campaign)
+    {
+        $validated = $request->validate([
+            'year'  => 'required|integer',
+            'month' => 'required|integer',
+            'mode'  => 'nullable|string',
+        ]);
+
+        $reflection = CampaignApprovalReflection::firstOrCreate(
+            ['campaign_id' => $campaign->id, 'period_year' => $validated['year'], 'period_month' => $validated['month']],
+            ['reflection_count' => 0, 'updated_by' => Auth::id()]
+        );
+
+        $newVal = !$reflection->referral_all_denied;
+        $reflection->update(['referral_all_denied' => $newVal, 'updated_by' => Auth::id()]);
+
+        return response()->json(['referral_all_denied' => $newVal]);
     }
 
     private function getAvailableMonths(): array

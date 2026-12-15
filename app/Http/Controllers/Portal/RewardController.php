@@ -30,11 +30,12 @@ class RewardController extends Controller
         $reports = \App\Services\PortalService::approvedReports($filteredCodes, $month);
         $rejectedReports = \App\Services\PortalService::rejectedReports($filteredCodes, $month);
 
-        // 全否認マップ（承認反映ページで管理者が手動設定したもの。個々の報告のステータスとは独立したフラグ）。
-        // is_all_denied は月ごとの実績フラグなので、報告自身の発生月と突き合わせて判定する
-        // （campaign_idだけで判定すると他の月まで全否認扱いになって波及するバグになる。2026-09-29修正）
-        $allDeniedMap = \App\Models\CampaignApprovalReflection::allDeniedMap();
-        $reportIsAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsAllDenied($allDeniedMap, $report);
+        // 否認マップ（承認反映ページで管理者が手動設定したもの。個々の報告のステータスとは独立したフラグ）。
+        // is_all_denied + referral_all_denied（紹介報酬だけ出せない特殊パターン）の両方を対象にする。
+        // 月ごとの実績フラグなので、報告自身の発生月と突き合わせて判定する
+        // （campaign_idだけで判定すると他の月まで否認扱いになって波及するバグになる。2026-09-29修正）
+        $allDeniedMap = \App\Models\CampaignApprovalReflection::referralDeniedMap();
+        $reportIsAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsReferralDenied($allDeniedMap, $report);
 
         // 親が「全体」（子で絞り込まず、子がいる）を見ている場合は、
         // レコードごとに実際の紹介元（親自身 or どの子か）を区別して計算する必要がある

@@ -28,10 +28,10 @@ class ReferralController extends Controller
         // 全AgentReferralCodeを取得してマッピング
         $allCodes = AgentReferralCode::with('agent.parent')->get()->keyBy('code');
 
-        // 全否認マップ（is_all_denied は月ごとの実績フラグ。campaign_idだけで判定すると他の月まで
-        // 全否認扱いになって波及するため、報告自身の発生月と突き合わせて判定する）
-        $allDeniedMap = \App\Models\CampaignApprovalReflection::allDeniedMap();
-        $isAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsAllDenied($allDeniedMap, $report);
+        // 紹介報酬用の否認マップ（is_all_denied に加え、紹介報酬だけ出せない特殊パターンの
+        // referral_all_denied も含める。報告自身の発生月と突き合わせて判定する）
+        $allDeniedMap = \App\Models\CampaignApprovalReflection::referralDeniedMap();
+        $isAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsReferralDenied($allDeniedMap, $report);
 
         // 月内の承認済み報告（初回のみ。継続・回収は紹介報酬なし）
         $reports = MonitorReport::with(['user:id,name,bimoni_user_id,referred_by_code', 'campaign:id,title,referral_fee,cooperation_fee'])
@@ -178,10 +178,10 @@ class ReferralController extends Controller
         $referredUserIds = User::whereIn('referred_by_code', $codeStrings)->pluck('id');
         $referredUsers   = User::whereIn('referred_by_code', $codeStrings)->orderBy('created_at')->get();
 
-        // 全否認マップ（承認反映ページの is_all_denied=true。紹介報酬管理の他画面と同じ判定基準。
+        // 紹介報酬用の否認マップ（is_all_denied + referral_all_denied。紹介報酬管理の他画面と同じ判定基準。
         // 報告自身の発生月と突き合わせて判定する。他の月まで波及させない）
-        $allDeniedMap = \App\Models\CampaignApprovalReflection::allDeniedMap();
-        $isAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsAllDenied($allDeniedMap, $report);
+        $allDeniedMap = \App\Models\CampaignApprovalReflection::referralDeniedMap();
+        $isAllDenied = fn($report) => \App\Models\CampaignApprovalReflection::reportIsReferralDenied($allDeniedMap, $report);
 
         $approvedReports = MonitorReport::with(['campaign:id,referral_fee'])
             ->whereIn('user_id', $referredUserIds)
@@ -272,9 +272,12 @@ class ReferralController extends Controller
             return $child;
         });
 
-        // このページは$reportsが単一月にスコープ済みなので、is_all_denied判定もその月に絞って取得する
+        // このページは$reportsが単一月にスコープ済みなので、否認判定もその月に絞って取得する
         // （月を無視すると他の月だけ全否認だったキャンペーンの報告まで巻き込まれるバグになる。2026-09-29修正）
-        $allDeniedCampaignIds = \App\Models\CampaignApprovalReflection::where('is_all_denied', true)
+        // 紹介報酬ページなので is_all_denied に加え referral_all_denied（紹介報酬のみ否認）も対象に含める
+        $allDeniedCampaignIds = \App\Models\CampaignApprovalReflection::where(function ($q) {
+                $q->where('is_all_denied', true)->orWhere('referral_all_denied', true);
+            })
             ->where('period_year', (int) $month->format('Y'))
             ->where('period_month', (int) $month->format('n'))
             ->pluck('campaign_id')->unique();

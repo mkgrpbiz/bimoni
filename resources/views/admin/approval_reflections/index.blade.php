@@ -75,6 +75,7 @@
                 <th class="px-3 py-3 text-right">売上</th>
                 <th class="px-3 py-3 text-right">粗利</th>
                 <th class="px-3 py-3 text-center">全否認</th>
+                <th class="px-3 py-3 text-center">紹介全否認</th>
                 <th class="px-3 py-3 text-center">表示</th>
             </tr>
         </thead>
@@ -95,6 +96,7 @@
             $approvedCount  = $appStat?->approved_count ?? 0;
             $reflectCount   = $ref?->reflection_count ?? 0;
             $isAllDenied    = $allDeniedCampaignIds->contains($campaign->id);
+            $isReferralDenied = $referralDeniedCampaignIds->contains($campaign->id);
             $sales          = $reflectCount * ($campaign->campaign_unit_price ?? 0);
             $gross          = $reflectCount * ($campaign->gross_profit ?? 0);
             @endphp
@@ -118,6 +120,9 @@
                     @endif
                     @if($isAllDenied)
                         <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
+                    @endif
+                    @if($isReferralDenied)
+                        <span class="ml-1 text-xs bg-orange-500 text-white px-1.5 py-0.5 rounded">紹介全否認</span>
                     @endif
                 </td>
                 <td class="px-3 py-3 text-center text-gray-600">{{ $campaign->closing_date ?? '-' }}</td>
@@ -145,6 +150,12 @@
                     </button>
                 </td>
                 <td class="px-3 py-3 text-center">
+                    <button onclick="openReferralDeniedModal({{ $campaign->id }}, {{ $year }}, {{ $month }}, {{ $isReferralDenied ? 'true' : 'false' }}, '{{ addslashes($campaign->title) }}')"
+                            class="text-xs {{ $isReferralDenied ? 'bg-orange-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
+                        {{ $isReferralDenied ? '紹介全否認中' : '紹介全否認' }}
+                    </button>
+                </td>
+                <td class="px-3 py-3 text-center">
                     <button onclick="toggleVisible({{ $campaign->id }}, {{ $campaign->is_visible ? 'true' : 'false' }}, this)"
                             class="text-xs {{ $campaign->is_visible ? 'bg-green-600 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
                         {{ $campaign->is_visible ? '表示中' : '非表示' }}
@@ -167,6 +178,7 @@
                 <td class="px-3 py-3 text-right {{ $totalGross < 0 ? 'text-red-600' : 'text-green-700' }}" id="total-gross">¥{{ number_format($totalGross) }}</td>
                 <td></td>
                 <td></td>
+                <td></td>
             </tr>
         </tfoot>
     </table>
@@ -182,6 +194,22 @@
             <button onclick="confirmToggleDenied()"
                     class="flex-1 bg-pink-500 text-white py-2 rounded hover:bg-pink-600 text-sm">確定</button>
             <button onclick="document.getElementById('denied-modal').classList.add('hidden')"
+                    class="flex-1 bg-gray-500 text-white py-2 rounded hover:bg-gray-600 text-sm">キャンセル</button>
+        </div>
+    </div>
+</div>
+
+{{-- 紹介全否認モーダル --}}
+<div id="referral-denied-modal" class="hidden fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+    <div class="bg-white rounded-xl shadow-xl p-6 w-80">
+        <h3 class="font-bold text-gray-800 mb-2">紹介全否認フラグの切り替え</h3>
+        <p class="text-xs text-gray-600 mb-2">売上・ダッシュボードには影響せず、代理店への紹介報酬のみ出さなくなります。</p>
+        <p class="text-sm text-gray-800 mb-1" id="referral-denied-campaign-name"></p>
+        <p class="text-sm text-gray-800 mb-4" id="referral-denied-current-state"></p>
+        <div class="flex gap-2">
+            <button onclick="confirmToggleReferralDenied()"
+                    class="flex-1 bg-orange-500 text-white py-2 rounded hover:bg-orange-600 text-sm">確定</button>
+            <button onclick="document.getElementById('referral-denied-modal').classList.add('hidden')"
                     class="flex-1 bg-gray-500 text-white py-2 rounded hover:bg-gray-600 text-sm">キャンセル</button>
         </div>
     </div>
@@ -284,6 +312,28 @@ async function confirmToggleDenied() {
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
         },
         body: JSON.stringify({ year: _deniedYear, month: _deniedMonth, mode: '{{ $mode }}' }),
+    });
+    if (res.ok) location.reload();
+}
+
+let _referralDeniedCampaign = null, _referralDeniedYear = null, _referralDeniedMonth = null;
+
+function openReferralDeniedModal(campaignId, year, month, current, title) {
+    _referralDeniedCampaign = campaignId; _referralDeniedYear = year; _referralDeniedMonth = month;
+    document.getElementById('referral-denied-campaign-name').textContent = title;
+    document.getElementById('referral-denied-current-state').textContent = current ? '現在: 紹介全否認中 → 解除します' : '現在: 通常 → 紹介全否認フラグを立てます';
+    document.getElementById('referral-denied-modal').classList.remove('hidden');
+}
+
+async function confirmToggleReferralDenied() {
+    document.getElementById('referral-denied-modal').classList.add('hidden');
+    const res = await fetch(`/admin/approval-reflections/${_referralDeniedCampaign}/toggle-referral-denied`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+        },
+        body: JSON.stringify({ year: _referralDeniedYear, month: _referralDeniedMonth, mode: '{{ $mode }}' }),
     });
     if (res.ok) location.reload();
 }

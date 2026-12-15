@@ -48,13 +48,14 @@ class ReportController extends Controller
         // 全否認（管理者が承認反映ページでフラグを立てた案件）は報酬0円扱い。報告管理ページに
         // 全否認の除外が入っておらず、ここをコピーして支払いに使うと満額を払ってしまう穴があったため追加
         // （2026-09-30。報酬管理ページ・管理画面の紹介報酬管理と同じ基準で判定する）
-        $allDeniedMap = \App\Models\CampaignApprovalReflection::allDeniedMap();
+        // referral_all_denied（全否認ではないが紹介報酬だけ出せない特殊パターン）も同様に対象
+        $allDeniedMap = \App\Models\CampaignApprovalReflection::referralDeniedMap();
 
         $reports->each(function ($report) use ($isCombinedParentView, $codeOwnerMap, $targetAgent, $allDeniedMap) {
             $owner = $isCombinedParentView
                 ? ($codeOwnerMap[$report->user?->referred_by_code] ?? $targetAgent)
                 : $targetAgent;
-            $report->isAllDenied = \App\Models\CampaignApprovalReflection::reportIsAllDenied($allDeniedMap, $report);
+            $report->isAllDenied = \App\Models\CampaignApprovalReflection::reportIsReferralDenied($allDeniedMap, $report);
             $report->reward = $report->isAllDenied ? 0 : \App\Services\PortalService::calcReward($owner, $report);
         });
 
