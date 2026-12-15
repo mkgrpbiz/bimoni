@@ -91,7 +91,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // 売上・請求管理
         Route::get('billing', [\App\Http\Controllers\Admin\BillingController::class, 'index'])->name('billing.index');
         Route::patch('billing/{campaign}', [\App\Http\Controllers\Admin\BillingController::class, 'update'])->name('billing.update');
-        Route::patch('billing/{campaign}/toggle-denied', [\App\Http\Controllers\Admin\BillingController::class, 'toggleAllDenied'])->name('billing.toggle_denied');
         Route::put('billing-carryover', [\App\Http\Controllers\Admin\BillingController::class, 'updateCarryover'])->name('billing.carryover.update');
         Route::put('billing-invoice-setting', [\App\Http\Controllers\Admin\BillingController::class, 'updateInvoiceSetting'])->name('billing.invoice_setting.update');
         // 案件別応募管理

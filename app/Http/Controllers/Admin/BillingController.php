@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Application;
 use App\Models\BillingCarryover;
 use App\Models\BillingSetting;
 use App\Models\Campaign;
+use App\Models\CampaignApprovalReflection;
 use App\Models\CampaignBillingRecord;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -16,6 +16,9 @@ class BillingController extends Controller
 {
     // 支払い日（payment_timing）→ 何ヶ月前の実績月を集計対象にするか
     private const OFFSET_MONTHS = ['翌月末' => 1, '翌々月末' => 2];
+
+    // 承認反映管理（CampaignApprovalReflection）と同じ、旧体制期間を除外するSQL条件
+    private const EXCLUDE_PERIOD_SQL = "(period_year > 2026 OR (period_year = 2026 AND period_month >= 2))";
 
     public function index(Request $request)
     {
@@ -39,8 +42,16 @@ class BillingController extends Controller
             $carryOut = (int) (BillingCarryover::where('year', $year)->where('month', $month)->value('amount') ?? 0);
         } else {
             $billingRecords = CampaignBillingRecord::selectRaw(
-                    'campaign_id, SUM(confirmed_count) as confirmed_count, SUM(expense) as expense, MAX(is_all_denied) as is_all_denied'
+                    'campaign_id, SUM(confirmed_count) as confirmed_count, SUM(expense) as expense'
                 )
+                ->groupBy('campaign_id')
+                ->get()->keyBy('campaign_id');
+
+            // 承認反映管理の累計モードと同じ基準（旧体制期間除外）で反映数・全否認を集計
+            $reflectionsCumulative = CampaignApprovalReflection::selectRaw(
+                    'campaign_id, SUM(reflection_count) as reflection_count, MAX(is_all_denied) as is_all_denied'
+                )
+                ->whereRaw(self::EXCLUDE_PERIOD_SQL)
                 ->groupBy('campaign_id')
                 ->get()->keyBy('campaign_id');
 
@@ -58,23 +69,30 @@ class BillingController extends Controller
             if ($offset === null) continue;
 
             if ($mode === 'monthly') {
+                // 承認反映管理と連動: この支払い月に対応する実績月の「反映数」をそのまま承認件数として使う
+                // （Applicationテーブルを直接数えるとスタッフが承認反映側で手動調整・全否認にした結果と
+                // ズレるため、必ずCampaignApprovalReflection経由で参照する）
                 $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
-                $approvedCount = Application::where('campaign_id', $campaign->id)
-                    ->whereIn('status', ['approved', 'point_granted'])
-                    ->whereYear('completed_at', $perf->year)
-                    ->whereMonth('completed_at', $perf->month)
-                    ->count();
+                $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+                    ->where('period_year', $perf->year)
+                    ->where('period_month', $perf->month)
+                    ->first();
+                $approvedCount = $reflection->reflection_count ?? 0;
+                $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
+                $perfYear  = $perf->year;
+                $perfMonth = $perf->month;
             } else {
-                $approvedCount = Application::where('campaign_id', $campaign->id)
-                    ->whereIn('status', ['approved', 'point_granted'])
-                    ->count();
+                $reflection = $reflectionsCumulative->get($campaign->id);
+                $approvedCount = $reflection->reflection_count ?? 0;
+                $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
+                $perfYear  = null;
+                $perfMonth = null;
             }
 
             $record = $billingRecords->get($campaign->id);
             $confirmedCount = $record->confirmed_count ?? 0;
             $expense        = $record->expense ?? 0;
             $note           = $record->note ?? '';
-            $isAllDenied    = (bool) ($record->is_all_denied ?? false);
 
             if ($approvedCount < 1 && !$record) continue;
 
@@ -95,6 +113,8 @@ class BillingController extends Controller
                 'expense'         => $expense,
                 'note'            => $note,
                 'is_all_denied'   => $isAllDenied,
+                'perf_year'       => $perfYear,
+                'perf_month'      => $perfMonth,
             ]);
         }
 
@@ -132,24 +152,6 @@ class BillingController extends Controller
         );
 
         return response()->json(['ok' => true]);
-    }
-
-    public function toggleAllDenied(Request $request, Campaign $campaign)
-    {
-        $validated = $request->validate([
-            'year'  => 'required|integer',
-            'month' => 'required|integer',
-        ]);
-
-        $record = CampaignBillingRecord::firstOrCreate(
-            ['campaign_id' => $campaign->id, 'payment_year' => $validated['year'], 'payment_month' => $validated['month']],
-            ['updated_by' => Auth::id()]
-        );
-
-        $newVal = !$record->is_all_denied;
-        $record->update(['is_all_denied' => $newVal, 'updated_by' => Auth::id()]);
-
-        return response()->json(['is_all_denied' => $newVal]);
     }
 
     public function updateCarryover(Request $request)

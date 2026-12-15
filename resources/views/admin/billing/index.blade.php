@@ -68,6 +68,7 @@
 <details class="bg-white rounded-lg shadow mb-5" open>
     <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
         売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末支払い分" : '累計' }}）
+        <span class="font-normal text-xs text-gray-400">※承認件数・暫定売上・全否認は承認反映管理と連動しています</span>
     </summary>
 
     <div class="divide-y" id="billing-rows">
@@ -121,7 +122,7 @@
             {{-- 下段 --}}
             <div class="flex items-end gap-4 flex-wrap">
                 <div>
-                    <p class="text-xs text-gray-400">承認件数</p>
+                    <p class="text-xs text-gray-400">承認件数 @if($row->perf_year)<span class="text-gray-300">（{{ $row->perf_year }}年{{ $row->perf_month }}月実績）</span>@endif</p>
                     <p class="text-sm font-medium text-gray-800">{{ $row->approved_count }}</p>
                 </div>
                 <div>
@@ -144,8 +145,9 @@
 
                 @if($mode === 'monthly')
                 <div class="ml-auto flex items-center gap-2">
-                    <button onclick="toggleDenied({{ $campaign->id }}, this)"
+                    <button onclick="toggleDenied({{ $campaign->id }}, {{ $row->perf_year }}, {{ $row->perf_month }}, this)"
                             data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
+                            title="承認反映管理（{{ $row->perf_year }}年{{ $row->perf_month }}月分）と連動します"
                             class="text-xs {{ $row->is_all_denied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
                         {{ $row->is_all_denied ? '全否認中' : '全否認' }}
                     </button>
@@ -225,15 +227,13 @@ async function saveBilling(campaignId, btn) {
     }
 }
 
-async function toggleDenied(campaignId, btn) {
-    const block = btn.closest('[data-campaign]');
-    const year  = document.getElementById('inp-year')?.value  ?? {{ $year }};
-    const month = document.getElementById('inp-month')?.value ?? {{ $month }};
-
-    const res = await fetch(`/admin/billing/${campaignId}/toggle-denied`, {
+async function toggleDenied(campaignId, perfYear, perfMonth, btn) {
+    // 承認反映管理（CampaignApprovalReflection）の既存エンドポイントをそのまま呼ぶことで、
+    // 全否認フラグを常に承認反映管理側と連動させる（このページ独自のフラグは持たない）
+    const res = await fetch(`/admin/approval-reflections/${campaignId}/toggle-denied`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ year, month }),
+        body: JSON.stringify({ year: perfYear, month: perfMonth }),
     });
     if (res.ok) location.reload();
 }

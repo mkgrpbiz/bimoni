@@ -16,7 +16,6 @@ return new class extends Migration
             $table->unsignedInteger('confirmed_count')->default(0);
             $table->unsignedInteger('expense')->default(0);
             $table->text('note')->nullable();
-            $table->boolean('is_all_denied')->default(false);
             $table->foreignId('updated_by')->nullable()->constrained('admins')->nullOnDelete();
             $table->timestamps();
 
