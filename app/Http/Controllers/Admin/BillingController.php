@@ -17,7 +17,8 @@ class BillingController extends Controller
     // 支払い日（payment_timing）→ 何ヶ月前の実績月を集計対象にするか
     private const OFFSET_MONTHS = ['翌月末' => 1, '翌々月末' => 2];
 
-    // 売上・請求管理は一旦本人（黒川さん）だけに限定する暫定措置。他の管理者がURLを直接叩いても弾く。
+    // 管理者管理の閲覧可能メニュー設定（accessible_menus）で許可された管理者のみアクセス可。
+    // URLを直接叩いた場合もここで弾く。
     private function ensureBillingAccess(): void
     {
         abort_unless(Auth::guard('web')->user()?->canAccessMenu('billing'), 403);
