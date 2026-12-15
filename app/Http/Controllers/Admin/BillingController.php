@@ -170,13 +170,45 @@ class BillingController extends Controller
         // 売上確定進捗カード用の集計
         $totalApprovedCount  = $rows->sum('approved_count');
         $totalConfirmedCount = $rows->sum('confirmed_count');
-        $confirmedCountRate  = $totalApprovedCount > 0 ? (int) round($totalConfirmedCount / $totalApprovedCount * 100) : 0;
-        $salesConfirmedRate  = $provisionalSales > 0 ? (int) round($confirmedSales / $provisionalSales * 100) : 0;
 
         $doneCampaignCount  = $rows->where('is_done', true)->count();
         $totalCampaignCount = $rows->count();
         $undoneCampaignCount = $totalCampaignCount - $doneCampaignCount;
         $doneCampaignRate   = $totalCampaignCount > 0 ? (int) round($doneCampaignCount / $totalCampaignCount * 100) : 0;
+
+        // 確定率・売上確定率は「全案件が完了（is_done）した月」だけを対象に集計する（未確定のまま
+        // 計算すると意味のない暫定値になるため）。月次は選択中の月自体が全確定しているかどうかだけで判定。
+        // 累計は運用開始月〜今月までの各月を1つずつ確認し、全確定している月の分だけ合算する
+        if ($mode === 'monthly') {
+            if ($totalCampaignCount > 0 && $doneCampaignCount === $totalCampaignCount) {
+                $confirmedCountRate = $totalApprovedCount > 0 ? (int) round($totalConfirmedCount / $totalApprovedCount * 100) : 0;
+                $salesConfirmedRate = $provisionalSales > 0 ? (int) round($confirmedSales / $provisionalSales * 100) : 0;
+            } else {
+                $confirmedCountRate = null;
+                $salesConfirmedRate = null;
+            }
+        } else {
+            $fullyDoneApproved      = 0;
+            $fullyDoneConfirmed     = 0;
+            $fullyDoneProvisional   = 0;
+            $fullyDoneConfirmedSales = 0;
+
+            $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
+            $end    = now()->copy()->startOfMonth();
+            while ($cursor->lte($end)) {
+                $stats = $this->monthStats($cursor->year, $cursor->month);
+                if ($stats['rowCount'] > 0 && $stats['doneCount'] === $stats['rowCount']) {
+                    $fullyDoneApproved       += $stats['totalApproved'];
+                    $fullyDoneConfirmed      += $stats['totalConfirmed'];
+                    $fullyDoneProvisional    += $stats['provisional'];
+                    $fullyDoneConfirmedSales += $stats['confirmedSales'];
+                }
+                $cursor->addMonthNoOverflow();
+            }
+
+            $confirmedCountRate = $fullyDoneApproved > 0 ? (int) round($fullyDoneConfirmed / $fullyDoneApproved * 100) : null;
+            $salesConfirmedRate = $fullyDoneProvisional > 0 ? (int) round($fullyDoneConfirmedSales / $fullyDoneProvisional * 100) : null;
+        }
 
         return view('admin.billing.index', compact(
             'rows', 'year', 'month', 'mode', 'months',
@@ -259,6 +291,60 @@ class BillingController extends Controller
     // この機能の運用開始月（2026年11月末請求分）より前は表示しない
     private const MIN_PAYMENT_YEAR  = 2026;
     private const MIN_PAYMENT_MONTH = 11;
+
+    // 確定率・売上確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
+    // 暫定/確定売上・完了件数を、index()のメインループと同じ条件で計算する（画面表示用の$rowsは作らない軽量版）
+    private function monthStats(int $year, int $month): array
+    {
+        $campaigns = Campaign::whereNotNull('payment_timing')->get();
+        $billingRecords = CampaignBillingRecord::where('payment_year', $year)
+            ->where('payment_month', $month)
+            ->get()->keyBy('campaign_id');
+        $invoiceMultiplier = BillingInvoiceSetting::enabledFor($year, $month) ? 1 : 0.98;
+
+        $totalApproved  = 0;
+        $totalConfirmed = 0;
+        $provisional    = 0;
+        $confirmedSales = 0;
+        $doneCount      = 0;
+        $rowCount       = 0;
+
+        foreach ($campaigns as $campaign) {
+            $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
+            if ($offset === null) continue;
+
+            $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
+            $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+                ->where('period_year', $perf->year)
+                ->where('period_month', $perf->month)
+                ->first();
+            $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
+            $approvedCount = $reflection->reflection_count ?? 0;
+
+            $record         = $billingRecords->get($campaign->id);
+            $confirmedCount = $record->confirmed_count ?? 0;
+            $isDone         = (bool) ($record->is_done ?? false);
+
+            $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
+            $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+                ->where('payment_year', $prev->year)
+                ->where('payment_month', $prev->month)
+                ->first();
+            $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
+
+            if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
+
+            $unitPrice = $campaign->campaign_unit_price ?? 0;
+            $totalApproved  += $approvedCount;
+            $totalConfirmed += $confirmedCount;
+            $provisional    += ($approvedCount + $carryInCount) * $unitPrice;
+            $confirmedSales += $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
+            $rowCount++;
+            if ($isDone) $doneCount++;
+        }
+
+        return compact('totalApproved', 'totalConfirmed', 'provisional', 'confirmedSales', 'doneCount', 'rowCount');
+    }
 
     // 運用開始月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）
     private function availableMonths(): array
