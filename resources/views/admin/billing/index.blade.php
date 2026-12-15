@@ -45,7 +45,7 @@
         <p class="text-xl font-bold text-pink-600">¥{{ number_format($confirmedSales) }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">繰り越し金</p>
+        <p class="text-xs text-gray-700 mb-1">前月繰越金</p>
         <p class="text-xl font-bold text-gray-800">¥{{ number_format($carryIn) }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
@@ -171,7 +171,7 @@
            class="border rounded px-2 py-1.5 text-sm w-40">
     <button onclick="saveCarryover(this)"
             class="text-xs bg-indigo-500 text-white px-3 py-1.5 rounded hover:bg-indigo-600">保存</button>
-    <span class="text-xs text-gray-400">保存すると{{ \Carbon\Carbon::createFromDate($year, $month, 1)->addMonthNoOverflow()->format('Y年n月') }}の「繰り越し金」に自動反映されます</span>
+    <span class="text-xs text-gray-400">保存すると{{ \Carbon\Carbon::createFromDate($year, $month, 1)->addMonthNoOverflow()->format('Y年n月') }}の「前月繰越金」に自動反映されます</span>
 </div>
 
 {{-- インボイス設定（月ごと） --}}
