@@ -7,16 +7,6 @@
     <h1 class="text-2xl font-bold text-gray-800">売上・請求管理</h1>
 
     <div class="flex items-center gap-3">
-        <label class="flex items-center gap-2 text-xs bg-white rounded px-3 py-1.5 shadow">
-            <span class="text-gray-700">インボイス</span>
-            <button type="button" id="invoice-toggle"
-                    data-enabled="{{ $invoiceEnabled ? '1' : '0' }}"
-                    class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $invoiceEnabled ? 'bg-pink-500' : 'bg-gray-400' }}">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {{ $invoiceEnabled ? 'translate-x-4' : 'translate-x-1' }}"></span>
-            </button>
-            <span id="invoice-label" class="text-gray-700 font-medium">{{ $invoiceEnabled ? 'ON' : 'OFF（2%控除）' }}</span>
-        </label>
-
         <form method="GET" class="flex items-center gap-2">
             <select name="mode" onchange="this.form.submit()"
                     class="border rounded px-2 py-1.5 text-sm bg-white">
@@ -165,13 +155,25 @@
 
 {{-- 繰り越し金 --}}
 @if($mode === 'monthly')
-<div class="bg-white rounded-lg shadow p-4 flex items-center gap-3">
+<div class="bg-white rounded-lg shadow p-4 flex items-center gap-3 mb-5">
     <span class="text-sm font-medium text-gray-700">翌月への繰り越し金:</span>
     <input type="number" id="carryover-input" value="{{ $carryOut }}"
            class="border rounded px-2 py-1.5 text-sm w-40">
     <button onclick="saveCarryover(this)"
             class="text-xs bg-indigo-500 text-white px-3 py-1.5 rounded hover:bg-indigo-600">保存</button>
     <span class="text-xs text-gray-400">保存すると{{ \Carbon\Carbon::createFromDate($year, $month, 1)->addMonthNoOverflow()->format('Y年n月') }}の「繰り越し金」に自動反映されます</span>
+</div>
+
+{{-- インボイス設定（月ごと） --}}
+<div class="bg-white rounded-lg shadow p-4 flex items-center gap-3">
+    <span class="text-sm font-medium text-gray-700">{{ $year }}年{{ $month }}月のインボイス:</span>
+    <button type="button" id="invoice-toggle"
+            data-enabled="{{ $invoiceEnabled ? '1' : '0' }}"
+            class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $invoiceEnabled ? 'bg-pink-500' : 'bg-gray-400' }}">
+        <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {{ $invoiceEnabled ? 'translate-x-4' : 'translate-x-1' }}"></span>
+    </button>
+    <span id="invoice-label" class="text-sm text-gray-700 font-medium">{{ $invoiceEnabled ? 'ON（通常の売上金額）' : 'OFF（売上金額から2%控除）' }}</span>
+    <span class="text-xs text-gray-400">月ごとに設定できます（例: インボイス未加入の月はOFF、加入後の月はON）</span>
 </div>
 @endif
 
@@ -265,7 +267,7 @@ document.getElementById('invoice-toggle')?.addEventListener('click', async funct
     const res = await fetch(`/admin/billing-invoice-setting`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ invoice_enabled: newVal === '1' }),
+        body: JSON.stringify({ year: {{ $year }}, month: {{ $month }}, invoice_enabled: newVal === '1' }),
     });
     if (res.ok) location.reload();
 });

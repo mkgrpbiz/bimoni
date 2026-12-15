@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingCarryover;
-use App\Models\BillingSetting;
+use App\Models\BillingInvoiceSetting;
 use App\Models\Campaign;
 use App\Models\CampaignApprovalReflection;
 use App\Models\CampaignBillingRecord;
@@ -30,7 +30,12 @@ class BillingController extends Controller
             ->orderBy('sort_order')->orderBy('id')
             ->get();
 
-        $invoiceEnabled = BillingSetting::current()->invoice_enabled;
+        // インボイス設定は月ごとに切り替えられる（加入前はOFFにしておき、加入した月からONにする運用）。
+        // 累計モードは複数月をまたぐため単純化し、現在の月の設定を代表値として使う
+        $invoiceEnabled = BillingInvoiceSetting::enabledFor(
+            $mode === 'monthly' ? $year : now()->year,
+            $mode === 'monthly' ? $month : now()->month
+        );
         $invoiceMultiplier = $invoiceEnabled ? 1 : 0.98;
 
         if ($mode === 'monthly') {
@@ -172,9 +177,16 @@ class BillingController extends Controller
 
     public function updateInvoiceSetting(Request $request)
     {
-        $validated = $request->validate(['invoice_enabled' => 'required|boolean']);
+        $validated = $request->validate([
+            'year'            => 'required|integer|min:2020|max:2099',
+            'month'           => 'required|integer|min:1|max:12',
+            'invoice_enabled' => 'required|boolean',
+        ]);
 
-        BillingSetting::current()->update(['invoice_enabled' => $validated['invoice_enabled']]);
+        BillingInvoiceSetting::updateOrCreate(
+            ['year' => $validated['year'], 'month' => $validated['month']],
+            ['invoice_enabled' => $validated['invoice_enabled']]
+        );
 
         return response()->json(['ok' => true]);
     }

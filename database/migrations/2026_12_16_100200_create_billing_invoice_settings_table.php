@@ -8,15 +8,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('billing_settings', function (Blueprint $table) {
+        Schema::create('billing_invoice_settings', function (Blueprint $table) {
             $table->id();
+            $table->unsignedSmallInteger('year');
+            $table->unsignedTinyInteger('month');
             $table->boolean('invoice_enabled')->default(true);
             $table->timestamps();
+
+            $table->unique(['year', 'month']);
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('billing_settings');
+        Schema::dropIfExists('billing_invoice_settings');
     }
 };
