@@ -32,6 +32,54 @@
 
     <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            体験モニター見出しバナー
+        </label>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            会員の案件一覧ページで「体験モニター」の見出し部分に表示されます。未設定の場合は従来の文字見出しが表示されます。
+        </p>
+        @if($setting->experience_type_banner)
+            <img src="{{ asset('storage/' . $setting->experience_type_banner) }}" alt="体験モニター見出しバナー"
+                 class="mb-2 rounded border dark:border-gray-600 max-w-full h-auto">
+        @endif
+        <input type="file" name="experience_type_banner" accept="image/*"
+               class="block w-full text-sm text-gray-700 dark:text-gray-300">
+        @error('experience_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            商品モニター見出しバナー
+        </label>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            会員の案件一覧ページで「商品モニター」の見出し部分に表示されます。未設定の場合は従来の文字見出しが表示されます。
+        </p>
+        @if($setting->product_type_banner)
+            <img src="{{ asset('storage/' . $setting->product_type_banner) }}" alt="商品モニター見出しバナー"
+                 class="mb-2 rounded border dark:border-gray-600 max-w-full h-auto">
+        @endif
+        <input type="file" name="product_type_banner" accept="image/*"
+               class="block w-full text-sm text-gray-700 dark:text-gray-300">
+        @error('product_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            PRモニター見出しバナー
+        </label>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            会員の案件一覧ページで「PRモニター」の見出し部分に表示されます。未設定の場合は従来の文字見出しが表示されます。
+        </p>
+        @if($setting->pr_type_banner)
+            <img src="{{ asset('storage/' . $setting->pr_type_banner) }}" alt="PRモニター見出しバナー"
+                 class="mb-2 rounded border dark:border-gray-600 max-w-full h-auto">
+        @endif
+        <input type="file" name="pr_type_banner" accept="image/*"
+               class="block w-full text-sm text-gray-700 dark:text-gray-300">
+        @error('pr_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             お友達招待プログラムバナー
         </label>
         <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">

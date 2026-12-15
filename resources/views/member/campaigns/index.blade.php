@@ -84,6 +84,7 @@
     {{-- 種別ごとブロック --}}
     @php
         $typeOrder = ['experience' => '体験モニター', 'product' => '商品モニター', 'pr' => 'PRモニター'];
+        $typeBannerField = ['experience' => 'experience_type_banner', 'product' => 'product_type_banner', 'pr' => 'pr_type_banner'];
     @endphp
 
     @if($campaigns->isEmpty())
@@ -93,13 +94,21 @@
         </div>
     @else
         @foreach($typeOrder as $typeKey => $typeLabel)
-        @php $typeCampaigns = $campaignsByType->get($typeKey, collect()); @endphp
+        @php
+            $typeCampaigns = $campaignsByType->get($typeKey, collect());
+            $typeBanner = $bannerSettings->{$typeBannerField[$typeKey]};
+        @endphp
         @if($typeCampaigns->isNotEmpty())
         <div class="mb-7">
+            @if($typeBanner)
+                <img src="{{ asset('storage/' . $typeBanner) }}" alt="{{ $typeLabel }}"
+                     class="w-full h-auto rounded-lg mb-3">
+            @else
             <h2 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
                 <span class="inline-block w-1 h-4 bg-pink-500 rounded-full"></span>
                 {{ $typeLabel }}
             </h2>
+            @endif
             <div class="grid grid-cols-2 gap-3">
                 @foreach($typeCampaigns as $campaign)
                 @php
