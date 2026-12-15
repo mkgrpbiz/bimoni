@@ -30,6 +30,8 @@
         @error('campaign_title_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
     </div>
 
+    <hr class="border-gray-200 dark:border-gray-600">
+
     <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             体験モニター見出しバナー
@@ -45,6 +47,8 @@
                class="block w-full text-sm text-gray-700 dark:text-gray-300">
         @error('experience_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
     </div>
+
+    <hr class="border-gray-200 dark:border-gray-600">
 
     <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -62,6 +66,8 @@
         @error('product_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
     </div>
 
+    <hr class="border-gray-200 dark:border-gray-600">
+
     <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             PRモニター見出しバナー
@@ -77,6 +83,8 @@
                class="block w-full text-sm text-gray-700 dark:text-gray-300">
         @error('pr_type_banner')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
     </div>
+
+    <hr class="border-gray-200 dark:border-gray-600">
 
     <div>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
