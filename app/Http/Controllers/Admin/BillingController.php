@@ -163,10 +163,13 @@ class BillingController extends Controller
 
         $months = $this->availableMonths();
 
+        // 請求額 = 確定売上 - 前月繰越金 - 経費
+        $billingAmount = $confirmedSales - $carryIn - $totalExpense;
+
         return view('admin.billing.index', compact(
             'rows', 'year', 'month', 'mode', 'months',
             'invoiceEnabled', 'carryIn', 'carryOut',
-            'provisionalSales', 'confirmedSales', 'totalExpense'
+            'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount'
         ));
     }
 

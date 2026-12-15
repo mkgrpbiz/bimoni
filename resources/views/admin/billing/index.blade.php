@@ -35,7 +35,7 @@
 @endif
 
 {{-- サマリーカード --}}
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">暫定売上</p>
         <p class="text-xl font-bold text-gray-800">¥{{ number_format($provisionalSales) }}</p>
@@ -51,6 +51,10 @@
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">経費</p>
         <p class="text-xl font-bold text-red-600">¥{{ number_format($totalExpense) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">請求額</p>
+        <p class="text-xl font-bold text-gray-800">¥{{ number_format($billingAmount) }}</p>
     </div>
 </div>
 
