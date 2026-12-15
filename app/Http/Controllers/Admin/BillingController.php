@@ -202,7 +202,7 @@ class BillingController extends Controller
         $months = [];
         for ($i = 2; $i >= -12; $i--) {
             $d = now()->copy()->addMonthsNoOverflow($i)->startOfMonth();
-            $months[] = ['year' => $d->year, 'month' => $d->month, 'label' => $d->format('Y年n月')];
+            $months[] = ['year' => $d->year, 'month' => $d->month, 'label' => $d->format('Y年n月') . '末請求分'];
         }
         return $months;
     }
