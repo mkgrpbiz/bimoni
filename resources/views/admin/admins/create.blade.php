@@ -45,13 +45,19 @@
         </div>
 
         <div id="menuSelectArea" class="{{ old('role') === 'operator' ? '' : 'hidden' }}">
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">閲覧可能メニュー</label>
+            <div class="flex items-center justify-between mb-2">
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">閲覧可能メニュー</label>
+                <div class="flex gap-2">
+                    <button type="button" onclick="toggleAllMenus(true)" class="text-xs bg-gray-200 dark:bg-gray-600 dark:text-gray-200 px-2 py-1 rounded hover:bg-gray-300">全件選択</button>
+                    <button type="button" onclick="toggleAllMenus(false)" class="text-xs bg-gray-200 dark:bg-gray-600 dark:text-gray-200 px-2 py-1 rounded hover:bg-gray-300">全件解除</button>
+                </div>
+            </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 border dark:border-gray-600 rounded p-4">
                 @foreach($menuKeys as $key => $label)
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" name="accessible_menus[]" value="{{ $key }}"
                            {{ in_array($key, old('accessible_menus', [])) ? 'checked' : '' }}
-                           class="accent-pink-500">
+                           class="accent-pink-500 accessible-menu-checkbox">
                     <span class="text-sm dark:text-gray-200">{{ $label }}</span>
                 </label>
                 @endforeach
@@ -70,6 +76,10 @@
 <script>
 function toggleMenuSelect(role) {
     document.getElementById('menuSelectArea').classList.toggle('hidden', role !== 'operator');
+}
+
+function toggleAllMenus(checked) {
+    document.querySelectorAll('.accessible-menu-checkbox').forEach(cb => cb.checked = checked);
 }
 </script>
 @endsection
