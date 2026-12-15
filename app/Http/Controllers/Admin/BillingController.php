@@ -17,9 +17,6 @@ class BillingController extends Controller
     // 支払い日（payment_timing）→ 何ヶ月前の実績月を集計対象にするか
     private const OFFSET_MONTHS = ['翌月末' => 1, '翌々月末' => 2];
 
-    // 承認反映管理（CampaignApprovalReflection）と同じ、旧体制期間を除外するSQL条件
-    private const EXCLUDE_PERIOD_SQL = "(period_year > 2026 OR (period_year = 2026 AND period_month >= 2))";
-
     // 売上・請求管理は一旦本人（黒川さん）だけに限定する暫定措置。他の管理者がURLを直接叩いても弾く。
     private function ensureBillingAccess(): void
     {
@@ -53,13 +50,25 @@ class BillingController extends Controller
             $carryIn  = BillingCarryover::incomingFor($year, $month);
             $carryOut = (int) (BillingCarryover::where('year', $year)->where('month', $month)->value('amount') ?? 0);
         } else {
-            // 承認反映管理の累計モードと同じ基準（旧体制期間除外）で反映数を集計
-            $reflectionsCumulative = CampaignApprovalReflection::selectRaw(
-                    'campaign_id, SUM(reflection_count) as reflection_count'
-                )
-                ->whereRaw(self::EXCLUDE_PERIOD_SQL)
-                ->groupBy('campaign_id')
-                ->get()->keyBy('campaign_id');
+            // 累計モードもこの機能の運用開始月（MIN_PAYMENT_YEAR/MIN_PAYMENT_MONTH）の支払い分から集計する。
+            // 支払いタイミング（翌月末=1ヶ月前, 翌々月末=2ヶ月前）によって対応する実績月の下限が異なるため、
+            // オフセットごとに実績月の下限を計算してから集計する（オフセットの種類は現状1・2の2通りのみ）
+            $reflectionsCumulativeByOffset = [];
+            foreach (array_unique(self::OFFSET_MONTHS) as $offsetVal) {
+                $minPerf = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1)
+                    ->subMonthsNoOverflow($offsetVal);
+                $reflectionsCumulativeByOffset[$offsetVal] = CampaignApprovalReflection::selectRaw(
+                        'campaign_id, SUM(reflection_count) as reflection_count'
+                    )
+                    ->where(function ($q) use ($minPerf) {
+                        $q->where('period_year', '>', $minPerf->year)
+                            ->orWhere(function ($q2) use ($minPerf) {
+                                $q2->where('period_year', $minPerf->year)->where('period_month', '>=', $minPerf->month);
+                            });
+                    })
+                    ->groupBy('campaign_id')
+                    ->get()->keyBy('campaign_id');
+            }
 
             $carryIn  = 0;
             $carryOut = 0;
@@ -90,7 +99,7 @@ class BillingController extends Controller
             if ($mode === 'monthly') {
                 $approvedCount = $reflection->reflection_count ?? 0;
             } else {
-                $approvedCount = $reflectionsCumulative->get($campaign->id)->reflection_count ?? 0;
+                $approvedCount = $reflectionsCumulativeByOffset[$offset]->get($campaign->id)->reflection_count ?? 0;
             }
 
             $record = $billingRecords->get($campaign->id);
