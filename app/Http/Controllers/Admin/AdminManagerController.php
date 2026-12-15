@@ -21,6 +21,7 @@ class AdminManagerController extends Controller
     {
         return [
             'dashboard'             => 'ダッシュボード',
+            'billing'               => '売上・請求管理',
             'campaigns'             => '案件管理',
             'cancellation_settings' => '解約方法管理',
             'daily_slots'           => '日別件数管理',

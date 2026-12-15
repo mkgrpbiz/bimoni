@@ -1,0 +1,277 @@
+@extends('layouts.admin')
+
+@section('title', '売上・請求管理')
+
+@section('content')
+<div class="flex items-center justify-between mb-5 flex-wrap gap-3">
+    <h1 class="text-2xl font-bold text-gray-800">売上・請求管理</h1>
+
+    <div class="flex items-center gap-3">
+        <label class="flex items-center gap-2 text-xs bg-white rounded px-3 py-1.5 shadow">
+            <span class="text-gray-700">インボイス</span>
+            <button type="button" id="invoice-toggle"
+                    data-enabled="{{ $invoiceEnabled ? '1' : '0' }}"
+                    class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $invoiceEnabled ? 'bg-pink-500' : 'bg-gray-400' }}">
+                <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {{ $invoiceEnabled ? 'translate-x-4' : 'translate-x-1' }}"></span>
+            </button>
+            <span id="invoice-label" class="text-gray-700 font-medium">{{ $invoiceEnabled ? 'ON' : 'OFF（2%控除）' }}</span>
+        </label>
+
+        <form method="GET" class="flex items-center gap-2">
+            <select name="mode" onchange="this.form.submit()"
+                    class="border rounded px-2 py-1.5 text-sm bg-white">
+                <option value="monthly"    @selected($mode === 'monthly')>月次</option>
+                <option value="cumulative" @selected($mode === 'cumulative')>累計</option>
+            </select>
+            @if($mode === 'monthly')
+            <select name="month_key" onchange="syncMonth(this); this.form.submit()"
+                    class="border rounded px-2 py-1.5 text-sm bg-white">
+                @foreach($months as $m)
+                    <option value="{{ $m['year'] }}-{{ $m['month'] }}"
+                        @selected($m['year'] === $year && $m['month'] === $month)>
+                        {{ $m['label'] }}
+                    </option>
+                @endforeach
+            </select>
+            <input type="hidden" name="year"  id="inp-year"  value="{{ $year }}">
+            <input type="hidden" name="month" id="inp-month" value="{{ $month }}">
+            @endif
+        </form>
+    </div>
+</div>
+
+@if(session('success'))
+<div class="bg-green-100 text-green-800 px-4 py-2 rounded mb-4 text-sm">{{ session('success') }}</div>
+@endif
+
+{{-- サマリーカード --}}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">暫定売上</p>
+        <p class="text-xl font-bold text-gray-800">¥{{ number_format($provisionalSales) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">確定売上</p>
+        <p class="text-xl font-bold text-pink-600">¥{{ number_format($confirmedSales) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">繰り越し金</p>
+        <p class="text-xl font-bold text-gray-800">¥{{ number_format($carryIn) }}</p>
+    </div>
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">経費</p>
+        <p class="text-xl font-bold text-red-600">¥{{ number_format($totalExpense) }}</p>
+    </div>
+</div>
+
+{{-- 売上内訳（アコーディオン） --}}
+<details class="bg-white rounded-lg shadow mb-5" open>
+    <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
+        売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末支払い分" : '累計' }}）
+    </summary>
+
+    <div class="divide-y" id="billing-rows">
+        @forelse($rows as $row)
+        @php $campaign = $row->campaign; @endphp
+        <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : '' }}" data-campaign="{{ $campaign->id }}"
+             data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}">
+            {{-- 上段 --}}
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-3 text-sm">
+                <div class="md:col-span-1">
+                    <p class="text-xs text-gray-400">案件名</p>
+                    <p class="font-medium text-gray-800">
+                        {{ $campaign->title }}
+                        @if($row->is_all_denied)
+                            <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
+                        @endif
+                    </p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">締日</p>
+                    <p class="text-gray-700">{{ $campaign->closing_date ?? '-' }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">支払い日</p>
+                    <p class="text-gray-700">{{ $campaign->payment_timing ?? '-' }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">単価</p>
+                    <p class="text-gray-700">¥{{ number_format($campaign->campaign_unit_price ?? 0) }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">経費</p>
+                    @if($mode === 'monthly')
+                        <input type="number" min="0" value="{{ $row->expense }}"
+                               class="billing-expense border rounded px-2 py-1 text-sm w-full">
+                    @else
+                        <p class="text-gray-700">¥{{ number_format($row->expense) }}</p>
+                    @endif
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">備考</p>
+                    @if($mode === 'monthly')
+                        <input type="text" value="{{ $row->note }}" maxlength="1000"
+                               class="billing-note border rounded px-2 py-1 text-sm w-full">
+                    @else
+                        <p class="text-gray-700">{{ $row->note }}</p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- 下段 --}}
+            <div class="flex items-end gap-4 flex-wrap">
+                <div>
+                    <p class="text-xs text-gray-400">承認件数</p>
+                    <p class="text-sm font-medium text-gray-800">{{ $row->approved_count }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">暫定売上</p>
+                    <p class="text-sm font-medium text-gray-800 billing-provisional">¥{{ number_format($row->provisional) }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">確定件数</p>
+                    @if($mode === 'monthly')
+                        <input type="number" min="0" value="{{ $row->confirmed_count }}"
+                               class="billing-confirmed-count border rounded px-2 py-1 text-sm w-20">
+                    @else
+                        <p class="text-sm font-medium text-gray-800">{{ $row->confirmed_count }}</p>
+                    @endif
+                </div>
+                <div>
+                    <p class="text-xs text-gray-400">確定売上</p>
+                    <p class="text-sm font-bold text-pink-600 billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</p>
+                </div>
+
+                @if($mode === 'monthly')
+                <div class="ml-auto flex items-center gap-2">
+                    <button onclick="toggleDenied({{ $campaign->id }}, this)"
+                            data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
+                            class="text-xs {{ $row->is_all_denied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
+                        {{ $row->is_all_denied ? '全否認中' : '全否認' }}
+                    </button>
+                    <button onclick="saveBilling({{ $campaign->id }}, this)"
+                            class="text-xs bg-pink-500 text-white px-3 py-1 rounded hover:bg-pink-600">保存</button>
+                </div>
+                @endif
+            </div>
+        </div>
+        @empty
+        <p class="text-sm text-gray-400 p-4">対象の案件がありません。</p>
+        @endforelse
+    </div>
+</details>
+
+{{-- 繰り越し金 --}}
+@if($mode === 'monthly')
+<div class="bg-white rounded-lg shadow p-4 flex items-center gap-3">
+    <span class="text-sm font-medium text-gray-700">翌月への繰り越し金:</span>
+    <input type="number" id="carryover-input" value="{{ $carryOut }}"
+           class="border rounded px-2 py-1.5 text-sm w-40">
+    <button onclick="saveCarryover(this)"
+            class="text-xs bg-indigo-500 text-white px-3 py-1.5 rounded hover:bg-indigo-600">保存</button>
+    <span class="text-xs text-gray-400">保存すると{{ \Carbon\Carbon::createFromDate($year, $month, 1)->addMonthNoOverflow()->format('Y年n月') }}の「繰り越し金」に自動反映されます</span>
+</div>
+@endif
+
+<script>
+function csrfToken() {
+    return document.querySelector('meta[name="csrf-token"]').content;
+}
+
+function syncMonth(sel) {
+    const [y, m] = sel.value.split('-');
+    document.getElementById('inp-year').value  = y;
+    document.getElementById('inp-month').value = m;
+}
+
+function recalcRow(block) {
+    const unitPrice = parseInt(block.dataset.unitPrice) || 0;
+    const invoiceOn = document.getElementById('invoice-toggle').dataset.enabled === '1';
+    const multiplier = invoiceOn ? 1 : 0.98;
+    const denied = block.querySelector('[data-denied]')?.dataset.denied === '1';
+
+    const confirmedCountInput = block.querySelector('.billing-confirmed-count');
+    if (confirmedCountInput) {
+        const confirmedCount = parseInt(confirmedCountInput.value) || 0;
+        const confirmedSales = denied ? 0 : Math.round(confirmedCount * unitPrice * multiplier);
+        block.querySelector('.billing-confirmed-sales').textContent = '¥' + confirmedSales.toLocaleString();
+    }
+}
+
+async function saveBilling(campaignId, btn) {
+    const block = btn.closest('[data-campaign]');
+    const year  = document.getElementById('inp-year')?.value  ?? {{ $year }};
+    const month = document.getElementById('inp-month')?.value ?? {{ $month }};
+    const confirmedCount = block.querySelector('.billing-confirmed-count').value;
+    const expense = block.querySelector('.billing-expense').value;
+    const note = block.querySelector('.billing-note').value;
+
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    const res = await fetch(`/admin/billing/${campaignId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, expense, note }),
+    });
+
+    if (res.ok) {
+        recalcRow(block);
+        btn.textContent = '✓';
+        btn.classList.replace('bg-pink-500', 'bg-green-500');
+        setTimeout(() => { btn.textContent = '保存'; btn.classList.replace('bg-green-500', 'bg-pink-500'); btn.disabled = false; }, 1500);
+    } else {
+        btn.textContent = 'エラー'; btn.disabled = false;
+    }
+}
+
+async function toggleDenied(campaignId, btn) {
+    const block = btn.closest('[data-campaign]');
+    const year  = document.getElementById('inp-year')?.value  ?? {{ $year }};
+    const month = document.getElementById('inp-month')?.value ?? {{ $month }};
+
+    const res = await fetch(`/admin/billing/${campaignId}/toggle-denied`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        body: JSON.stringify({ year, month }),
+    });
+    if (res.ok) location.reload();
+}
+
+async function saveCarryover(btn) {
+    const input = document.getElementById('carryover-input');
+    const year  = {{ $year }};
+    const month = {{ $month }};
+
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    const res = await fetch(`/admin/billing-carryover`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        body: JSON.stringify({ year, month, amount: input.value }),
+    });
+
+    if (res.ok) {
+        btn.textContent = '✓';
+        setTimeout(() => { btn.textContent = '保存'; btn.disabled = false; }, 1500);
+    } else {
+        btn.textContent = 'エラー'; btn.disabled = false;
+    }
+}
+
+document.getElementById('invoice-toggle')?.addEventListener('click', async function () {
+    const newVal = this.dataset.enabled === '1' ? '0' : '1';
+    const res = await fetch(`/admin/billing-invoice-setting`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+        body: JSON.stringify({ invoice_enabled: newVal === '1' }),
+    });
+    if (res.ok) location.reload();
+});
+
+document.querySelectorAll('.billing-confirmed-count').forEach(input => {
+    input.addEventListener('input', () => recalcRow(input.closest('[data-campaign]')));
+});
+</script>
+@endsection

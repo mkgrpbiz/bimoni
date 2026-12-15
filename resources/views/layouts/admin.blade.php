@@ -70,6 +70,13 @@
             </a>
             @endif
 
+            @if($authAdmin?->canAccessMenu('billing'))
+            <a href="{{ route('admin.billing.index') }}"
+               class="block px-4 py-2.5 hover:bg-pink-600 transition-colors font-medium">
+                売上・請求管理
+            </a>
+            @endif
+
             @foreach($navGroups as $groupLabel => $items)
                 @php
                     $visibleItems = collect($items)->filter(fn($m, $key) => $authAdmin?->canAccessMenu($key));
