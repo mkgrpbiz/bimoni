@@ -102,8 +102,8 @@
             </div>
 
             {{-- 下段 --}}
-            <div class="flex items-end gap-4 flex-wrap">
-                <div>
+            <div class="flex items-end gap-4">
+                <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">
                         承認件数
                         @if($mode === 'monthly' && $row->perf_year)
@@ -114,21 +114,21 @@
                     </p>
                     <p class="text-sm font-medium text-gray-800">{{ $row->approved_count }}</p>
                 </div>
-                <div>
+                <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">暫定売上</p>
                     <p class="text-sm font-medium text-gray-800 billing-provisional">¥{{ number_format($row->provisional) }}</p>
                 </div>
-                <div>
+                <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定件数</p>
                     <input type="number" min="0" value="{{ $row->confirmed_count }}"
-                           class="billing-confirmed-count border rounded px-2 py-1 text-sm w-20">
+                           class="billing-confirmed-count border rounded px-2 py-1 text-sm w-full">
                 </div>
-                <div>
+                <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">確定売上</p>
                     <p class="text-sm font-bold text-pink-600 billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</p>
                 </div>
 
-                <div class="ml-auto flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                     <button onclick="toggleDenied({{ $campaign->id }}, {{ $row->perf_year }}, {{ $row->perf_month }}, this)"
                             data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
                             title="承認反映管理（{{ $row->perf_year }}年{{ $row->perf_month }}月分）と連動します"
