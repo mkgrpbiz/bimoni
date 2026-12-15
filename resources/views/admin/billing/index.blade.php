@@ -70,16 +70,13 @@
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : '' }}" data-campaign="{{ $campaign->id }}"
              data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}">
             {{-- 上段 --}}
-            <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mb-3 text-sm">
-                <div class="md:col-span-1">
-                    <p class="text-xs text-gray-400">案件名</p>
-                    <p class="font-medium text-gray-800">
-                        {{ $campaign->title }}
-                        @if($row->is_all_denied)
-                            <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
-                        @endif
-                    </p>
-                </div>
+            <p class="font-medium text-gray-800 text-sm mb-2">
+                {{ $campaign->title }}
+                @if($row->is_all_denied)
+                    <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
+                @endif
+            </p>
+            <div class="flex items-end gap-4 flex-wrap mb-3 text-sm">
                 <div>
                     <p class="text-xs text-gray-400">締日</p>
                     <p class="text-gray-700">{{ $campaign->closing_date ?? '-' }}</p>
@@ -95,9 +92,9 @@
                 <div>
                     <p class="text-xs text-gray-400">経費</p>
                     <input type="number" min="0" value="{{ $row->expense }}"
-                           class="billing-expense border rounded px-2 py-1 text-sm w-full">
+                           class="billing-expense border rounded px-2 py-1 text-sm w-28">
                 </div>
-                <div>
+                <div class="flex-1 min-w-[160px]">
                     <p class="text-xs text-gray-400">備考</p>
                     <input type="text" value="{{ $row->note }}" maxlength="1000"
                            class="billing-note border rounded px-2 py-1 text-sm w-full">
@@ -107,7 +104,14 @@
             {{-- 下段 --}}
             <div class="flex items-end gap-4 flex-wrap">
                 <div>
-                    <p class="text-xs text-gray-400">承認件数 @if($row->perf_year)<span class="text-gray-300">（{{ $row->perf_year }}年{{ $row->perf_month }}月実績）</span>@endif</p>
+                    <p class="text-xs text-gray-400">
+                        承認件数
+                        @if($mode === 'monthly' && $row->perf_year)
+                            <span class="text-gray-300">（{{ $row->perf_year }}年{{ $row->perf_month }}月実績）</span>
+                        @elseif($mode === 'cumulative')
+                            <span class="text-gray-300">（全期間合計）</span>
+                        @endif
+                    </p>
                     <p class="text-sm font-medium text-gray-800">{{ $row->approved_count }}</p>
                 </div>
                 <div>
