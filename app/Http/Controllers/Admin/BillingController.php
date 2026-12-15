@@ -31,30 +31,23 @@ class BillingController extends Controller
             ->get();
 
         // インボイス設定は月ごとに切り替えられる（加入前はOFFにしておき、加入した月からONにする運用）。
-        // 累計モードは複数月をまたぐため単純化し、現在の月の設定を代表値として使う
-        $invoiceEnabled = BillingInvoiceSetting::enabledFor(
-            $mode === 'monthly' ? $year : now()->year,
-            $mode === 'monthly' ? $month : now()->month
-        );
+        // 累計モードでもyear/monthは常に算出済み（未指定時は現在月）なので、そのまま使う
+        $invoiceEnabled = BillingInvoiceSetting::enabledFor($year, $month);
         $invoiceMultiplier = $invoiceEnabled ? 1 : 0.98;
 
-        if ($mode === 'monthly') {
-            $billingRecords = CampaignBillingRecord::where('payment_year', $year)
-                ->where('payment_month', $month)
-                ->get()->keyBy('campaign_id');
+        // 確定件数・経費・備考・全否認は常に「この支払い月（year/month。累計モードは未指定なら現在月）」
+        // の1レコードだけを編集対象にする。累計モードで変わるのは承認件数・暫定売上（全期間合算）のみ
+        $billingRecords = CampaignBillingRecord::where('payment_year', $year)
+            ->where('payment_month', $month)
+            ->get()->keyBy('campaign_id');
 
+        if ($mode === 'monthly') {
             $carryIn  = BillingCarryover::incomingFor($year, $month);
             $carryOut = (int) (BillingCarryover::where('year', $year)->where('month', $month)->value('amount') ?? 0);
         } else {
-            $billingRecords = CampaignBillingRecord::selectRaw(
-                    'campaign_id, SUM(confirmed_count) as confirmed_count, SUM(expense) as expense'
-                )
-                ->groupBy('campaign_id')
-                ->get()->keyBy('campaign_id');
-
-            // 承認反映管理の累計モードと同じ基準（旧体制期間除外）で反映数・全否認を集計
+            // 承認反映管理の累計モードと同じ基準（旧体制期間除外）で反映数を集計
             $reflectionsCumulative = CampaignApprovalReflection::selectRaw(
-                    'campaign_id, SUM(reflection_count) as reflection_count, MAX(is_all_denied) as is_all_denied'
+                    'campaign_id, SUM(reflection_count) as reflection_count'
                 )
                 ->whereRaw(self::EXCLUDE_PERIOD_SQL)
                 ->groupBy('campaign_id')
@@ -73,25 +66,23 @@ class BillingController extends Controller
             $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
             if ($offset === null) continue;
 
+            // 承認反映管理と連動: この支払い月に対応する実績月の「反映数」「全否認」をそのまま使う
+            // （Applicationテーブルを直接数えるとスタッフが承認反映側で手動調整・全否認にした結果と
+            // ズレるため、必ずCampaignApprovalReflection経由で参照する）。全否認フラグは累計モードでも
+            // この1ヶ月分のまま（全否認ボタンが対象とする期間と常に一致させるため）
+            $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
+            $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+                ->where('period_year', $perf->year)
+                ->where('period_month', $perf->month)
+                ->first();
+            $isAllDenied = (bool) ($reflection->is_all_denied ?? false);
+            $perfYear  = $perf->year;
+            $perfMonth = $perf->month;
+
             if ($mode === 'monthly') {
-                // 承認反映管理と連動: この支払い月に対応する実績月の「反映数」をそのまま承認件数として使う
-                // （Applicationテーブルを直接数えるとスタッフが承認反映側で手動調整・全否認にした結果と
-                // ズレるため、必ずCampaignApprovalReflection経由で参照する）
-                $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
-                $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
-                    ->where('period_year', $perf->year)
-                    ->where('period_month', $perf->month)
-                    ->first();
                 $approvedCount = $reflection->reflection_count ?? 0;
-                $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
-                $perfYear  = $perf->year;
-                $perfMonth = $perf->month;
             } else {
-                $reflection = $reflectionsCumulative->get($campaign->id);
-                $approvedCount = $reflection->reflection_count ?? 0;
-                $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
-                $perfYear  = null;
-                $perfMonth = null;
+                $approvedCount = $reflectionsCumulative->get($campaign->id)->reflection_count ?? 0;
             }
 
             $record = $billingRecords->get($campaign->id);

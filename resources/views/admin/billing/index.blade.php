@@ -59,6 +59,9 @@
     <summary class="cursor-pointer select-none px-4 py-3 font-bold text-gray-800 text-sm">
         売上内訳（{{ $mode === 'monthly' ? "{$year}年{$month}月 月末支払い分" : '累計' }}）
         <span class="font-normal text-xs text-gray-400">※承認件数・暫定売上・全否認は承認反映管理と連動しています</span>
+        @if($mode === 'cumulative')
+            <span class="font-normal text-xs text-gray-400">※確定件数・経費・備考は{{ $year }}年{{ $month }}月分の入力です（承認件数・暫定売上のみ全期間合計）</span>
+        @endif
     </summary>
 
     <div class="divide-y" id="billing-rows">
@@ -67,7 +70,7 @@
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : '' }}" data-campaign="{{ $campaign->id }}"
              data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}">
             {{-- 上段 --}}
-            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-3 text-sm">
+            <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mb-3 text-sm">
                 <div class="md:col-span-1">
                     <p class="text-xs text-gray-400">案件名</p>
                     <p class="font-medium text-gray-800">
@@ -91,21 +94,13 @@
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">経費</p>
-                    @if($mode === 'monthly')
-                        <input type="number" min="0" value="{{ $row->expense }}"
-                               class="billing-expense border rounded px-2 py-1 text-sm w-full">
-                    @else
-                        <p class="text-gray-700">¥{{ number_format($row->expense) }}</p>
-                    @endif
+                    <input type="number" min="0" value="{{ $row->expense }}"
+                           class="billing-expense border rounded px-2 py-1 text-sm w-full">
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">備考</p>
-                    @if($mode === 'monthly')
-                        <input type="text" value="{{ $row->note }}" maxlength="1000"
-                               class="billing-note border rounded px-2 py-1 text-sm w-full">
-                    @else
-                        <p class="text-gray-700">{{ $row->note }}</p>
-                    @endif
+                    <input type="text" value="{{ $row->note }}" maxlength="1000"
+                           class="billing-note border rounded px-2 py-1 text-sm w-full">
                 </div>
             </div>
 
@@ -121,19 +116,14 @@
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">確定件数</p>
-                    @if($mode === 'monthly')
-                        <input type="number" min="0" value="{{ $row->confirmed_count }}"
-                               class="billing-confirmed-count border rounded px-2 py-1 text-sm w-20">
-                    @else
-                        <p class="text-sm font-medium text-gray-800">{{ $row->confirmed_count }}</p>
-                    @endif
+                    <input type="number" min="0" value="{{ $row->confirmed_count }}"
+                           class="billing-confirmed-count border rounded px-2 py-1 text-sm w-20">
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">確定売上</p>
                     <p class="text-sm font-bold text-pink-600 billing-confirmed-sales">¥{{ number_format($row->confirmed) }}</p>
                 </div>
 
-                @if($mode === 'monthly')
                 <div class="ml-auto flex items-center gap-2">
                     <button onclick="toggleDenied({{ $campaign->id }}, {{ $row->perf_year }}, {{ $row->perf_month }}, this)"
                             data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
@@ -144,7 +134,6 @@
                     <button onclick="saveBilling({{ $campaign->id }}, this)"
                             class="text-xs bg-pink-500 text-white px-3 py-1 rounded hover:bg-pink-600">保存</button>
                 </div>
-                @endif
             </div>
         </div>
         @empty
@@ -204,8 +193,8 @@ function recalcRow(block) {
 
 async function saveBilling(campaignId, btn) {
     const block = btn.closest('[data-campaign]');
-    const year  = document.getElementById('inp-year')?.value  ?? {{ $year }};
-    const month = document.getElementById('inp-month')?.value ?? {{ $month }};
+    const year  = {{ $year }};
+    const month = {{ $month }};
     const confirmedCount = block.querySelector('.billing-confirmed-count').value;
     const expense = block.querySelector('.billing-expense').value;
     const note = block.querySelector('.billing-note').value;
