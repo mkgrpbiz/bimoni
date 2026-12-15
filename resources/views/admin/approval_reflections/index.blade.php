@@ -67,6 +67,8 @@
             <tr>
                 <th class="px-2 py-3 w-8"></th>
                 <th class="px-4 py-3 text-left">案件名</th>
+                <th class="px-3 py-3 text-center">締日</th>
+                <th class="px-3 py-3 text-center">支払い日</th>
                 <th class="px-3 py-3 text-center">実施数</th>
                 <th class="px-3 py-3 text-center">報告数</th>
                 <th class="px-3 py-3 text-center">反映数<br><span class="font-normal text-gray-700">（編集可）</span></th>
@@ -118,6 +120,8 @@
                         <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
                     @endif
                 </td>
+                <td class="px-3 py-3 text-center text-gray-600">{{ $campaign->closing_date ?? '-' }}</td>
+                <td class="px-3 py-3 text-center text-gray-600">{{ $campaign->payment_timing ?? '-' }}</td>
                 <td class="px-3 py-3 text-center text-gray-800">{{ $completedCount }}</td>
                 <td class="px-3 py-3 text-center text-gray-800">{{ $approvedCount }}</td>
                 <td class="px-3 py-3 text-center">
@@ -154,6 +158,8 @@
             <tr class="bg-gray-50 font-bold text-sm border-t">
                 <td></td>
                 <td class="px-4 py-3">合計</td>
+                <td></td>
+                <td></td>
                 <td class="px-3 py-3 text-center">{{ $totalCompleted }}</td>
                 <td class="px-3 py-3 text-center">{{ $totalReported }}</td>
                 <td class="px-3 py-3 text-center">{{ $totalReflected }}</td>
