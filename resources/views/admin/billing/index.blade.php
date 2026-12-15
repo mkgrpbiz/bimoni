@@ -3,31 +3,24 @@
 @section('title', '売上・請求管理')
 
 @section('content')
-<div class="flex items-center justify-between mb-5 flex-wrap gap-3">
+<div class="flex items-center gap-3 mb-5 flex-wrap">
     <h1 class="text-2xl font-bold text-gray-800">売上・請求管理</h1>
 
-    <div class="flex items-center gap-3">
-        <form method="GET" class="flex items-center gap-2">
-            <select name="mode" onchange="this.form.submit()"
-                    class="border rounded px-2 py-1.5 text-sm bg-white">
-                <option value="monthly"    @selected($mode === 'monthly')>月次</option>
-                <option value="cumulative" @selected($mode === 'cumulative')>累計</option>
-            </select>
-            @if($mode === 'monthly')
-            <select name="month_key" onchange="syncMonth(this); this.form.submit()"
-                    class="border rounded px-2 py-1.5 text-sm bg-white">
-                @foreach($months as $m)
-                    <option value="{{ $m['year'] }}-{{ $m['month'] }}"
-                        @selected($m['year'] === $year && $m['month'] === $month)>
-                        {{ $m['label'] }}
-                    </option>
-                @endforeach
-            </select>
-            <input type="hidden" name="year"  id="inp-year"  value="{{ $year }}">
-            <input type="hidden" name="month" id="inp-month" value="{{ $month }}">
-            @endif
-        </form>
-    </div>
+    <form method="GET" id="billing-selector-form">
+        <select name="selector" onchange="handleSelectorChange(this)"
+                class="border rounded px-3 py-2 text-sm font-bold text-gray-800 bg-white">
+            <option value="cumulative" @selected($mode === 'cumulative')>{{ $cumulativePeriodLabel }}</option>
+            @foreach($months as $m)
+                <option value="{{ $m['year'] }}-{{ $m['month'] }}"
+                    @selected($mode === 'monthly' && $m['year'] === $year && $m['month'] === $month)>
+                    {{ $m['label'] }}
+                </option>
+            @endforeach
+        </select>
+        <input type="hidden" name="mode"  id="inp-mode"  value="{{ $mode }}">
+        <input type="hidden" name="year"  id="inp-year"  value="{{ $year }}">
+        <input type="hidden" name="month" id="inp-month" value="{{ $month }}">
+    </form>
 </div>
 
 @if(session('success'))
@@ -250,10 +243,17 @@ function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]').content;
 }
 
-function syncMonth(sel) {
-    const [y, m] = sel.value.split('-');
-    document.getElementById('inp-year').value  = y;
-    document.getElementById('inp-month').value = m;
+function handleSelectorChange(sel) {
+    const modeInput = document.getElementById('inp-mode');
+    if (sel.value === 'cumulative') {
+        modeInput.value = 'cumulative';
+    } else {
+        const [y, m] = sel.value.split('-');
+        modeInput.value = 'monthly';
+        document.getElementById('inp-year').value  = y;
+        document.getElementById('inp-month').value = m;
+    }
+    sel.form.submit();
 }
 
 function recalcRow(block) {

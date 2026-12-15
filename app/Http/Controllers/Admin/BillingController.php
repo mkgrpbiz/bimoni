@@ -210,8 +210,10 @@ class BillingController extends Controller
             $salesConfirmedRate = $fullyDoneProvisional > 0 ? (int) round($fullyDoneConfirmedSales / $fullyDoneProvisional * 100) : null;
         }
 
+        $cumulativePeriodLabel = self::CUMULATIVE_PERIOD_LABEL;
+
         return view('admin.billing.index', compact(
-            'rows', 'year', 'month', 'mode', 'months',
+            'rows', 'year', 'month', 'mode', 'months', 'cumulativePeriodLabel',
             'invoiceEnabled', 'carryIn', 'carryOut',
             'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount',
             'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
@@ -292,6 +294,9 @@ class BillingController extends Controller
     private const MIN_PAYMENT_YEAR  = 2026;
     private const MIN_PAYMENT_MONTH = 11;
 
+    // 累計選択肢のラベル（現在は「2期」固定。次の期が必要になったら手動で追加する）
+    private const CUMULATIVE_PERIOD_LABEL = '2026/10〜2027/9（2期累計）';
+
     // 確定率・売上確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
     // 暫定/確定売上・完了件数を、index()のメインループと同じ条件で計算する（画面表示用の$rowsは作らない軽量版）
     private function monthStats(int $year, int $month): array
@@ -355,7 +360,9 @@ class BillingController extends Controller
             if ($d->year < self::MIN_PAYMENT_YEAR || ($d->year === self::MIN_PAYMENT_YEAR && $d->month < self::MIN_PAYMENT_MONTH)) {
                 continue;
             }
-            $months[] = ['year' => $d->year, 'month' => $d->month, 'label' => $d->format('Y年n月') . '末請求分'];
+            // 表示は実績月寄りの「Y/n」を主表示にし、実際の支払い月を（n月末請求）で添える
+            $mainDate = $d->copy()->subMonthNoOverflow();
+            $months[] = ['year' => $d->year, 'month' => $d->month, 'label' => $mainDate->format('Y/n') . '（' . $d->month . '月末請求）'];
         }
         return $months;
     }
