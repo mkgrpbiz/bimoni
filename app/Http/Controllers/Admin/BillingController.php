@@ -226,12 +226,19 @@ class BillingController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    // 直近12ヶ月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）
+    // この機能の運用開始月（2026年11月末請求分）より前は表示しない
+    private const MIN_PAYMENT_YEAR  = 2026;
+    private const MIN_PAYMENT_MONTH = 11;
+
+    // 運用開始月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）
     private function availableMonths(): array
     {
         $months = [];
         for ($i = 2; $i >= -12; $i--) {
             $d = now()->copy()->addMonthsNoOverflow($i)->startOfMonth();
+            if ($d->year < self::MIN_PAYMENT_YEAR || ($d->year === self::MIN_PAYMENT_YEAR && $d->month < self::MIN_PAYMENT_MONTH)) {
+                continue;
+            }
             $months[] = ['year' => $d->year, 'month' => $d->month, 'label' => $d->format('Y年n月') . '末請求分'];
         }
         return $months;
