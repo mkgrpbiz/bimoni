@@ -123,7 +123,9 @@ class BillingController extends Controller
                 ->first();
 
             $unitPrice = $campaign->campaign_unit_price ?? 0;
-            $provisional = $isAllDenied ? 0 : (int) round(($approvedCount + $carryInCount) * $unitPrice * $invoiceMultiplier);
+            // 暫定売上は全否認でも0にしない（承認反映管理と違い、このページでは参考値としてそのまま出す）。
+            // 確定売上だけ全否認なら0になる
+            $provisional = (int) round(($approvedCount + $carryInCount) * $unitPrice * $invoiceMultiplier);
             $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
 
             $provisionalSales += $provisional;
