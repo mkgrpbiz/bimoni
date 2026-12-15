@@ -72,6 +72,9 @@
             {{-- 上段 --}}
             <p class="font-medium text-gray-800 text-sm mb-2">
                 {{ $campaign->title }}
+                @if($row->past_expense_month)
+                    <span class="ml-1 text-xs text-gray-400">（過去経費：{{ $row->past_expense_month }}月{{ number_format($row->past_expense_amount) }}円）</span>
+                @endif
                 @if($row->is_all_denied)
                     <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
                 @endif

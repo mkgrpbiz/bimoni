@@ -100,6 +100,18 @@ class BillingController extends Controller
 
             if ($approvedCount < 1 && !$record) continue;
 
+            // 直近で経費を入力した過去の月（現在表示中の月より前）を案件名の横に参考表示する
+            $pastExpenseRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+                ->where('expense', '>', 0)
+                ->where(function ($q) use ($year, $month) {
+                    $q->where('payment_year', '<', $year)
+                        ->orWhere(function ($q2) use ($year, $month) {
+                            $q2->where('payment_year', $year)->where('payment_month', '<', $month);
+                        });
+                })
+                ->orderByDesc('payment_year')->orderByDesc('payment_month')
+                ->first();
+
             $unitPrice = $campaign->campaign_unit_price ?? 0;
             $provisional = $isAllDenied ? 0 : (int) round($approvedCount * $unitPrice * $invoiceMultiplier);
             $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
@@ -119,6 +131,8 @@ class BillingController extends Controller
                 'is_all_denied'   => $isAllDenied,
                 'perf_year'       => $perfYear,
                 'perf_month'      => $perfMonth,
+                'past_expense_month'  => $pastExpenseRecord->payment_month ?? null,
+                'past_expense_amount' => $pastExpenseRecord->expense ?? null,
             ]);
         }
 
