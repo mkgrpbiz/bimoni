@@ -168,8 +168,8 @@ class BillingController extends Controller
         // 請求額 = 確定売上 - 前月繰越金 - 経費
         $billingAmount = $confirmedSales - $carryIn - $totalExpense;
 
-        // 売上確定進捗カード用の集計
-        $totalApprovedCount  = $rows->sum('approved_count');
+        // 売上確定進捗カード用の集計。合計成果反映数には前月持越分も含める（暫定売上の算出と揃えるため）
+        $totalApprovedCount  = $rows->sum('approved_count') + $rows->sum('carry_in_count');
         $totalConfirmedCount = $rows->sum('confirmed_count');
 
         $doneCampaignCount  = $rows->where('is_done', true)->count();
@@ -378,7 +378,7 @@ class BillingController extends Controller
             if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
 
             $unitPrice = $campaign->campaign_unit_price ?? 0;
-            $totalApproved  += $approvedCount;
+            $totalApproved  += $approvedCount + $carryInCount;
             $totalConfirmed += $confirmedCount;
             $provisional    += ($approvedCount + $carryInCount) * $unitPrice;
             $confirmedSales += $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
