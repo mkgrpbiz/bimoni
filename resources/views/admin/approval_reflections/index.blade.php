@@ -100,6 +100,7 @@
             $isClosingPassed  = $closingPassedCampaignIds->contains($campaign->id);
             $sales          = $reflectCount * ($campaign->campaign_unit_price ?? 0);
             $gross          = $reflectCount * ($campaign->gross_profit ?? 0);
+            $isLowReflect   = $completedCount > 10 && $reflectCount / $completedCount <= 0.7;
             @endphp
             @if($completedCount >= 1 || $ref)
             @php
@@ -109,7 +110,7 @@
             $totalReported  += $approvedCount;
             $totalReflected += $reflectCount;
             @endphp
-            <tr class="{{ $isAllDenied ? 'bg-red-50 hover:bg-red-100' : 'even:bg-gray-50 hover:bg-gray-100' }} {{ $campaign->is_visible ? '' : 'opacity-50' }}"
+            <tr class="{{ $isAllDenied ? 'bg-red-50 hover:bg-red-100' : ($isLowReflect ? 'bg-yellow-100 hover:bg-yellow-200' : 'even:bg-gray-50 hover:bg-gray-100') }} {{ $campaign->is_visible ? '' : 'opacity-50' }}"
                 data-campaign="{{ $campaign->id }}"
                 data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
                 data-gross-profit="{{ (int)($campaign->gross_profit ?? 0) }}"
@@ -291,6 +292,14 @@ async function saveReflection(campaignId, btn) {
         const completed = parseInt(row.dataset.completed) || 0;
         row.querySelector('.reflect-warning').style.display =
             (completed > 0 && count / completed < 0.7) ? '' : 'none';
+
+        if (!row.classList.contains('bg-red-50')) {
+            const isLowReflect = completed > 10 && count / completed <= 0.7;
+            row.classList.toggle('bg-yellow-100', isLowReflect);
+            row.classList.toggle('hover:bg-yellow-200', isLowReflect);
+            row.classList.toggle('even:bg-gray-50', !isLowReflect);
+            row.classList.toggle('hover:bg-gray-100', !isLowReflect);
+        }
 
         updateTotals();
 

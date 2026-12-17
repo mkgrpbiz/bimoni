@@ -140,10 +140,14 @@
 
     <div class="divide-y" id="billing-rows" data-invoice-enabled="{{ $invoiceEnabled ? '1' : '0' }}">
         @forelse($rows as $row)
-        @php $campaign = $row->campaign; @endphp
-        <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($row->is_done ? 'bg-green-50' : '') }}" data-campaign="{{ $campaign->id }}"
+        @php
+            $campaign = $row->campaign;
+            $isLowConfirm = $row->is_done && $row->completed_count > 10 && $row->confirmed_count / $row->completed_count <= 0.7;
+        @endphp
+        <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($isLowConfirm ? 'bg-yellow-100' : ($row->is_done ? 'bg-green-50' : '')) }}" data-campaign="{{ $campaign->id }}"
              data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
-             data-done="{{ $row->is_done ? '1' : '0' }}">
+             data-done="{{ $row->is_done ? '1' : '0' }}"
+             data-completed="{{ $row->completed_count }}">
             {{-- 上段 --}}
             <p class="font-medium text-gray-800 text-sm mb-2">
                 {{ $campaign->title }}
@@ -326,7 +330,12 @@ function setDoneState(block, isDone) {
         .forEach(input => { input.disabled = isDone; });
 
     const isAllDenied = block.querySelector('[data-denied]')?.dataset.denied === '1';
-    block.classList.toggle('bg-green-50', isDone && !isAllDenied);
+    const completed = parseInt(block.dataset.completed) || 0;
+    const confirmedCount = parseInt(block.querySelector('.billing-confirmed-count').value) || 0;
+    const isLowConfirm = isDone && !isAllDenied && completed > 10 && confirmedCount / completed <= 0.7;
+
+    block.classList.toggle('bg-yellow-100', isLowConfirm);
+    block.classList.toggle('bg-green-50', isDone && !isAllDenied && !isLowConfirm);
 
     const btn = block.querySelector('.billing-done-btn');
     btn.textContent = isDone ? '編集' : '完了';
