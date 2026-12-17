@@ -139,7 +139,9 @@ class Application extends Model
             'line_contacted' => ['line_contacted_at' => now(), 'sounded_at' => now(), 'line_contact_status' => 'sent'],
             'scheduled'     => ['reserved_at' => now()],
             'confirming'    => ['monitoring_confirmed_at' => now()],
-            'completed'     => ['completed_at' => now()],
+            // 実施完了日はスタッフが管理画面で操作した時刻ではなく、実際にモニターを実施した
+            // モニター案内日（invited_at）にする。invited_atが無い場合のみnow()にフォールバック
+            'completed'     => ['completed_at' => $this->invited_at ?? now()],
             'reported'      => ['reported_at' => now()],
             'approved'      => ['approved_at' => now()],
             default         => [],
