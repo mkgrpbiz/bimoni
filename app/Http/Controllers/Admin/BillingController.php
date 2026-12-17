@@ -162,11 +162,12 @@ class BillingController extends Controller
             $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
 
             // 確定粗利＝確定件数分の粗利（campaign.gross_profit=単価-モニターコスト） から
-            // 漏れ経費・全否認コストを差し引いたもの。ダッシュボードの漏れ経費・全否認ロジック
-            // （DashboardSummaryService::monthlyMetrics()）と考え方は同じだが、ダッシュボードは
-            // 成果反映数（approvedCount）基準の見積りなのに対し、ここは「確定（billing確定）」の
-            // 粗利なので、漏れの基準は成果反映数ではなく実際に請求対象になった確定件数
-            // （confirmedCount）との差分を使う（＝完了したのに確定件数に入らなかった分が漏れ）。
+            // 漏れ経費・全否認コストと、この月に入力された経費（expense）を差し引いたもの。
+            // ダッシュボードの漏れ経費・全否認ロジック（DashboardSummaryService::monthlyMetrics()）
+            // と考え方は同じだが、ダッシュボードは成果反映数（approvedCount）基準の見積りなのに
+            // 対し、ここは「確定（billing確定）」の粗利なので、漏れの基準は成果反映数ではなく
+            // 実際に請求対象になった確定件数（confirmedCount）との差分を使う
+            // （＝完了したのに確定件数に入らなかった分が漏れ）。
             // 確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
             // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
             // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
@@ -176,7 +177,7 @@ class BillingController extends Controller
             $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
             $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
             $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
-            $grossProfitRow = $isDone ? $confirmedProfitRow - $leakCostRow - $deniedCostRow : 0;
+            $grossProfitRow = $isDone ? $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense : 0;
 
             $provisionalSales += $provisional;
             $confirmedSales   += $confirmed;
@@ -405,6 +406,7 @@ class BillingController extends Controller
             $record         = $billingRecords->get($campaign->id);
             $confirmedCount = $record->confirmed_count ?? 0;
             $isDone         = (bool) ($record->is_done ?? false);
+            $expense        = $record->expense ?? 0;
 
             $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
             $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
@@ -440,7 +442,7 @@ class BillingController extends Controller
                 $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
                 $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
                 $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
-                $grossProfit += $confirmedProfitRow - $leakCostRow - $deniedCostRow;
+                $grossProfit += $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense;
             }
         }
 
