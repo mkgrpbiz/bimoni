@@ -348,7 +348,7 @@ class BillingController extends Controller
         $confirmedSales = [];
         $totalApproved = [];
         $totalConfirmed = [];
-        $confirmedCountRate = [];
+        $grossProfit = [];
 
         $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
         for ($i = 0; $i < self::CUMULATIVE_PERIOD_LENGTH_MONTHS; $i++) {
@@ -359,13 +359,12 @@ class BillingController extends Controller
             $confirmedSales[]  = $stats['confirmedSales'];
             $totalApproved[]   = $stats['totalApproved'];
             $totalConfirmed[]  = $stats['totalConfirmed'];
-            $confirmedCountRate[] = $stats['doneCompleted'] > 0
-                ? (int) round($stats['doneConfirmedCount'] / $stats['doneCompleted'] * 100) : null;
+            $grossProfit[]     = $stats['grossProfit'];
 
             $cursor->addMonthNoOverflow();
         }
 
-        return compact('labels', 'provisional', 'confirmedSales', 'totalApproved', 'totalConfirmed', 'confirmedCountRate');
+        return compact('labels', 'provisional', 'confirmedSales', 'totalApproved', 'totalConfirmed', 'grossProfit');
     }
 
     // 確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
@@ -387,6 +386,9 @@ class BillingController extends Controller
         $doneCompleted      = 0;
         $doneConfirmedCount = 0;
 
+        // 確定粗利用。index()のメインループと同じ計算式（漏れ経費・全否認コストを差し引く）
+        $grossProfit = 0;
+
         foreach ($campaigns as $campaign) {
             $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
             if ($offset === null) continue;
@@ -396,7 +398,8 @@ class BillingController extends Controller
                 ->where('period_year', $perf->year)
                 ->where('period_month', $perf->month)
                 ->first();
-            $isAllDenied   = (bool) ($reflection->is_all_denied ?? false);
+            $isAllDenied      = (bool) ($reflection->is_all_denied ?? false);
+            $isReferralDenied = (bool) ($reflection->referral_all_denied ?? false);
             $approvedCount = $reflection->reflection_count ?? 0;
 
             $record         = $billingRecords->get($campaign->id);
@@ -430,11 +433,19 @@ class BillingController extends Controller
 
                 $doneCompleted      += $completedCount + $carryInCount;
                 $doneConfirmedCount += $confirmedCount;
+
+                $isDenied = $isAllDenied || $isReferralDenied;
+                $diffForProfit = max(0, $completedCount - $confirmedCount);
+                $monitorCost   = $campaign->calculatedMonitorCost();
+                $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
+                $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
+                $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
+                $grossProfit += $confirmedProfitRow - $leakCostRow - $deniedCostRow;
             }
         }
 
         return compact('totalApproved', 'totalConfirmed', 'provisional', 'confirmedSales',
-            'doneCompleted', 'doneConfirmedCount');
+            'doneCompleted', 'doneConfirmedCount', 'grossProfit');
     }
 
     // 運用開始月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）

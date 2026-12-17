@@ -112,18 +112,14 @@
 
 {{-- 2期累計の推移グラフ --}}
 @if($mode === 'cumulative')
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
     <div class="bg-white rounded-lg shadow p-4">
-        <h3 class="text-sm font-bold text-gray-700 mb-3">暫定売上・確定売上（{{ $cumulativePeriodLabel }}）</h3>
+        <h3 class="text-sm font-bold text-gray-700 mb-3">暫定売上・確定売上・確定粗利（{{ $cumulativePeriodLabel }}）</h3>
         <canvas id="chart-billing-sales" height="200"></canvas>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
         <h3 class="text-sm font-bold text-gray-700 mb-3">合計成果反映数・合計確定件数（{{ $cumulativePeriodLabel }}）</h3>
         <canvas id="chart-billing-count" height="200"></canvas>
-    </div>
-    <div class="bg-white rounded-lg shadow p-4">
-        <h3 class="text-sm font-bold text-gray-700 mb-3">確定率（{{ $cumulativePeriodLabel }}）</h3>
-        <canvas id="chart-billing-rate" height="200"></canvas>
     </div>
 </div>
 @endif
@@ -458,6 +454,14 @@ new Chart(document.getElementById('chart-billing-sales'), {
                 tension: 0.3,
                 fill: true,
             },
+            {
+                label: '確定粗利',
+                data: billingChartData.grossProfit,
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16,185,129,0.08)',
+                tension: 0.3,
+                fill: true,
+            },
         ],
     },
     options: {
@@ -494,29 +498,6 @@ new Chart(document.getElementById('chart-billing-count'), {
         responsive: true,
         plugins: { legend: { position: 'bottom' } },
         scales: { y: { ticks: { callback: v => v.toLocaleString() + '件' } } },
-    },
-});
-
-new Chart(document.getElementById('chart-billing-rate'), {
-    type: 'line',
-    data: {
-        labels: billingChartData.labels,
-        datasets: [
-            {
-                label: '確定率',
-                data: billingChartData.confirmedCountRate,
-                borderColor: '#ec4899',
-                backgroundColor: 'rgba(236,72,153,0.08)',
-                tension: 0.3,
-                fill: true,
-                spanGaps: false,
-            },
-        ],
-    },
-    options: {
-        responsive: true,
-        plugins: { legend: { position: 'bottom' } },
-        scales: { y: { ticks: { callback: v => v + '%' }, suggestedMax: 100 } },
     },
 });
 @endif
