@@ -170,7 +170,13 @@ class ApplicationController extends Controller
             ->orderBy('lottery_order', 'asc');
 
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            // 「実施完了」は他画面の実施完了サマリーと同じ定義（completed以降のステータスも含む）に揃える。
+            // そうしないと承認済み・付与済みまで進んだ分がフィルターから漏れてしまう
+            if ($request->status === 'completed') {
+                $query->whereIn('status', ['completed', 'reported', 'approved', 'point_granted']);
+            } else {
+                $query->where('status', $request->status);
+            }
         }
         if ($request->filled('q')) {
             $query->whereHas('user', fn($q) =>
