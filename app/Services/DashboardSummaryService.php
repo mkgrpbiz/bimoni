@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Application;
 use App\Models\Campaign;
 use App\Models\CampaignApprovalReflection;
+use App\Models\CampaignBillingRecord;
 use App\Models\CampaignDailySlot;
 use App\Models\CollectionReport;
 use App\Models\LineNotification;
@@ -363,6 +364,82 @@ class DashboardSummaryService
                 'link' => route('admin.applications.index'),
                 'label' => '応募管理',
                 'dismiss_key' => $underKey,
+            ];
+        }
+
+        // 成果反映率: 公開中の案件で、今月の実施完了数が10件超、かつ反映率が70%以下
+        // （成果反映管理の黄色背景と同じ基準）のものが1件でもあれば通知する
+        $refYear = $today->year;
+        $refMonth = $today->month;
+        $lowReflectExists = false;
+        foreach (Campaign::where('status', 'published')->get() as $campaign) {
+            [$windowStart, $windowEnd] = $campaign->closingWindow($refYear, $refMonth);
+            $completedCount = Application::where('campaign_id', $campaign->id)
+                ->whereIn('status', ['completed', 'reported', 'approved', 'point_granted'])
+                ->whereBetween('completed_at', [$windowStart, $windowEnd])
+                ->count();
+            if ($completedCount <= 10) {
+                continue;
+            }
+            $reflectCount = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+                ->where('period_year', $refYear)->where('period_month', $refMonth)
+                ->value('reflection_count') ?? 0;
+            if ($reflectCount / $completedCount <= 0.7) {
+                $lowReflectExists = true;
+                break;
+            }
+        }
+        $lowReflectKey = 'low_reflect_'.$today->toDateString();
+        if ($lowReflectExists && ! ($dismissed[$lowReflectKey] ?? false)) {
+            $alerts[] = [
+                'level' => 'warning',
+                'message' => '⚠️成果反映が70%以下の案件が公開されています。',
+                'link' => route('admin.approval_reflections.index'),
+                'label' => '成果反映管理',
+                'dismiss_key' => $lowReflectKey,
+            ];
+        }
+
+        // 確定率: 公開中の案件で、対応する支払い月（今月）の実施完了数が10件超、確定済み
+        // （is_done）、かつ確定率が70%以下（売上・請求管理の黄色背景と同じ基準）の
+        // ものが1件でもあれば通知する
+        $payYear = $today->year;
+        $payMonth = $today->month;
+        $offsetMonths = ['翌月末' => 1, '翌々月末' => 2];
+        $lowConfirmExists = false;
+        foreach (Campaign::where('status', 'published')->whereNotNull('payment_timing')->get() as $campaign) {
+            $offset = $offsetMonths[$campaign->payment_timing] ?? null;
+            if ($offset === null) {
+                continue;
+            }
+            $perf = Carbon::createFromDate($payYear, $payMonth, 1)->subMonthsNoOverflow($offset);
+            [$windowStart, $windowEnd] = $campaign->closingWindow($perf->year, $perf->month);
+            $completedCount = Application::where('campaign_id', $campaign->id)
+                ->whereIn('status', ['completed', 'reported', 'approved', 'point_granted'])
+                ->whereBetween('completed_at', [$windowStart, $windowEnd])
+                ->count();
+            if ($completedCount <= 10) {
+                continue;
+            }
+            $record = CampaignBillingRecord::where('campaign_id', $campaign->id)
+                ->where('payment_year', $payYear)->where('payment_month', $payMonth)->first();
+            if (! ($record->is_done ?? false)) {
+                continue;
+            }
+            $confirmedCount = $record->confirmed_count ?? 0;
+            if ($confirmedCount / $completedCount <= 0.7) {
+                $lowConfirmExists = true;
+                break;
+            }
+        }
+        $lowConfirmKey = 'low_confirm_'.$today->toDateString();
+        if ($lowConfirmExists && ! ($dismissed[$lowConfirmKey] ?? false)) {
+            $alerts[] = [
+                'level' => 'warning',
+                'message' => '⚠️確定率が70%以下の案件が公開されています。',
+                'link' => route('admin.billing.index'),
+                'label' => '売上・請求管理',
+                'dismiss_key' => $lowConfirmKey,
             ];
         }
 
