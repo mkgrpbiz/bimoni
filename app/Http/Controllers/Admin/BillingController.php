@@ -188,8 +188,9 @@ class BillingController extends Controller
         // 請求額 = 確定売上 - 前月繰越金 - 経費
         $billingAmount = $confirmedSales - $carryIn - $totalExpense;
 
-        // 売上確定進捗カード用の集計。合計成果反映数には前月持越分も含める（暫定売上の算出と揃えるため）
-        $totalCompletedCount = $rows->sum('completed_count');
+        // 売上確定進捗カード用の集計。合計実施完了数・合計成果反映数には前月持越分も含める
+        // （暫定売上の算出と揃えるため。成果反映数が持越分込みなのに実施完了数だけ含まないと数字が食い違う）
+        $totalCompletedCount = $rows->sum('completed_count') + $rows->sum('carry_in_count');
         $totalApprovedCount  = $rows->sum('approved_count') + $rows->sum('carry_in_count');
         $totalConfirmedCount = $rows->sum('confirmed_count');
 
