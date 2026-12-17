@@ -28,7 +28,18 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('admin.dashboard', absolute: false));
+        // ダッシュボードが閲覧可能メニューからOFFにされている管理者は、
+        // メニュー表示順で一番上にあるON済みページへログイン後に飛ばす
+        $admin = Auth::guard('web')->user();
+        $fallback = route('admin.dashboard', absolute: false);
+        if ($admin && !$admin->canAccessMenu('dashboard')) {
+            $firstRoute = $admin->firstAccessibleRoute();
+            if ($firstRoute) {
+                $fallback = route($firstRoute, absolute: false);
+            }
+        }
+
+        return redirect()->intended($fallback);
     }
 
     /**

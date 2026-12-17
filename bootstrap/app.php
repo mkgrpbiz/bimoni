@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -15,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'portal.auth' => \App\Http\Middleware\PortalAuth::class,
             'ai-office.token' => \App\Http\Middleware\VerifyAiOfficeToken::class,
+            'menu' => \App\Http\Middleware\EnsureMenuAccess::class,
         ]);
         $middleware->validateCsrfTokens(except: ['member/auth/liff-callback', 'member/register', 'member/transfer', 'api/ai-office/bimoni/campaigns/draft']);
         // member/* へのアクセスは member.login へリダイレクト
@@ -38,6 +40,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(function (Request $request) {
             if ($request->is('agency-share/*') || $request->is('agency-share')) {
                 return route('ad_agency_share.campaigns');
+            }
+            // ダッシュボードが閲覧可能メニューからOFFにされている管理者は、
+            // メニュー表示順で一番上にあるON済みページへ飛ばす
+            $admin = Auth::guard('web')->user();
+            if ($admin && !$admin->canAccessMenu('dashboard')) {
+                $firstRoute = $admin->firstAccessibleRoute();
+                if ($firstRoute) {
+                    return route($firstRoute);
+                }
             }
             return route('admin.dashboard');
         });
