@@ -50,19 +50,6 @@ class BillingController extends Controller
             ->where('payment_month', $month)
             ->get()->keyBy('campaign_id');
 
-        // 実施完了数（Application.completed_at基準）も成果反映数と同じオフセット単位で集計しておく。
-        // 月次は該当実績月1ヶ月分、累計は運用開始月以降の該当実績月を全部合算する
-        $completedCountsByOffset = [];
-        foreach (array_unique(self::OFFSET_MONTHS) as $offsetVal) {
-            $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offsetVal);
-            $completedCountsByOffset[$offsetVal] = Application::selectRaw('campaign_id, COUNT(*) as completed_count')
-                ->whereIn('status', self::COMPLETED_STATUSES)
-                ->whereYear('completed_at', $perf->year)
-                ->whereMonth('completed_at', $perf->month)
-                ->groupBy('campaign_id')
-                ->get()->keyBy('campaign_id');
-        }
-
         if ($mode === 'monthly') {
             $carryIn  = BillingCarryover::incomingFor($year, $month);
             $carryOut = (int) (BillingCarryover::where('year', $year)->where('month', $month)->value('amount') ?? 0);
@@ -71,10 +58,11 @@ class BillingController extends Controller
             // 支払いタイミング（翌月末=1ヶ月前, 翌々月末=2ヶ月前）によって対応する実績月の下限が異なるため、
             // オフセットごとに実績月の下限を計算してから集計する（オフセットの種類は現状1・2の2通りのみ）
             $reflectionsCumulativeByOffset = [];
-            $completedCountsCumulativeByOffset = [];
+            $minPerfByOffset = [];
             foreach (array_unique(self::OFFSET_MONTHS) as $offsetVal) {
                 $minPerf = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1)
                     ->subMonthsNoOverflow($offsetVal);
+                $minPerfByOffset[$offsetVal] = $minPerf;
                 $reflectionsCumulativeByOffset[$offsetVal] = CampaignApprovalReflection::selectRaw(
                         'campaign_id, SUM(reflection_count) as reflection_count'
                     )
@@ -84,14 +72,6 @@ class BillingController extends Controller
                                 $q2->where('period_year', $minPerf->year)->where('period_month', '>=', $minPerf->month);
                             });
                     })
-                    ->groupBy('campaign_id')
-                    ->get()->keyBy('campaign_id');
-
-                $completedCountsCumulativeByOffset[$offsetVal] = Application::selectRaw(
-                        'campaign_id, COUNT(*) as completed_count'
-                    )
-                    ->whereIn('status', self::COMPLETED_STATUSES)
-                    ->where('completed_at', '>=', $minPerf->copy()->startOfMonth())
                     ->groupBy('campaign_id')
                     ->get()->keyBy('campaign_id');
             }
@@ -122,12 +102,24 @@ class BillingController extends Controller
             $perfYear  = $perf->year;
             $perfMonth = $perf->month;
 
+            // 実施完了数（Application.completed_at基準）は締め日（closing_date）を考慮した実績月の
+            // 範囲で数える必要があるため、成果反映管理（ApprovalReflectionController）と同じ
+            // Campaign::closingWindow()を使う（単純な暦月集計だと20日/25日締めの案件がズレる）
             if ($mode === 'monthly') {
                 $approvedCount  = $reflection->reflection_count ?? 0;
-                $completedCount = $completedCountsByOffset[$offset]->get($campaign->id)->completed_count ?? 0;
+                [$windowStart, $windowEnd] = $campaign->closingWindow($perfYear, $perfMonth);
+                $completedCount = Application::where('campaign_id', $campaign->id)
+                    ->whereIn('status', self::COMPLETED_STATUSES)
+                    ->whereBetween('completed_at', [$windowStart, $windowEnd])
+                    ->count();
             } else {
                 $approvedCount  = $reflectionsCumulativeByOffset[$offset]->get($campaign->id)->reflection_count ?? 0;
-                $completedCount = $completedCountsCumulativeByOffset[$offset]->get($campaign->id)->completed_count ?? 0;
+                $minPerf = $minPerfByOffset[$offset];
+                [$cumulativeStart] = $campaign->closingWindow($minPerf->year, $minPerf->month);
+                $completedCount = Application::where('campaign_id', $campaign->id)
+                    ->whereIn('status', self::COMPLETED_STATUSES)
+                    ->where('completed_at', '>=', $cumulativeStart)
+                    ->count();
             }
 
             $record = $billingRecords->get($campaign->id);

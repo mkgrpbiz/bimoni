@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class Campaign extends Model
@@ -106,6 +107,58 @@ class Campaign extends Model
         }
 
         return $normalCost + $coop + $referral;
+    }
+
+    // 締め日（closing_date）に応じて、指定した期間（$year/$month）に対応する完了日の集計範囲を返す。
+    // 20日/25日締めは「前月の締め日翌日〜今月の締め日」を今月分として扱う（月末締め・未設定は暦月そのまま）。
+    // 成果反映管理（ApprovalReflectionController）・売上請求管理（BillingController）の両方で使うため、
+    // 締め日関連ロジックは必ずここに集約する（片方だけ直して食い違うバグを防ぐため）
+    public function closingWindow(int $year, int $month): array
+    {
+        $monthStart = Carbon::createFromDate($year, $month, 1);
+
+        return match ($this->closing_date) {
+            '20日' => [
+                $monthStart->copy()->subMonthNoOverflow()->day(21)->startOfDay(),
+                $monthStart->copy()->day(20)->endOfDay(),
+            ],
+            '25日' => [
+                $monthStart->copy()->subMonthNoOverflow()->day(26)->startOfDay(),
+                $monthStart->copy()->day(25)->endOfDay(),
+            ],
+            default => [
+                $monthStart->copy()->startOfDay(),
+                $monthStart->copy()->endOfMonth()->endOfDay(),
+            ],
+        };
+    }
+
+    // closingWindow()の終了日時そのもの（＝この期間の締め日）。今日がこれを過ぎていれば
+    // この期間の実績は確定済みとみなせる
+    public function closingDateForPeriod(int $year, int $month): Carbon
+    {
+        [, $end] = $this->closingWindow($year, $month);
+
+        return $end;
+    }
+
+    // 完了日（$y/$m/$d）が締め日（$closingDate）基準でどの期間（年月）に属するかを返す。
+    // closingWindow()と表裏の関係にあり、ロジックは必ず一致させること
+    public static function shiftedPeriod(?string $closingDate, int $y, int $m, int $d): array
+    {
+        $cutoff = match ($closingDate) {
+            '20日' => 20,
+            '25日' => 25,
+            default => null,
+        };
+
+        if ($cutoff === null || $d <= $cutoff) {
+            return [$y, $m];
+        }
+
+        $next = Carbon::createFromDate($y, $m, 1)->addMonthNoOverflow();
+
+        return [$next->year, $next->month];
     }
 
     // 継続前提（'2回前提'/'3回前提'）商品の合計購入回数。継続前提でなければnull

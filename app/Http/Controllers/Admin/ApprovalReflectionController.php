@@ -51,7 +51,7 @@ class ApprovalReflectionController extends Controller
         if ($mode === 'monthly') {
             $applicationStatsCollection = collect();
             foreach ($campaigns->groupBy(fn ($c) => $c->closing_date ?? '月末') as $closingDate => $group) {
-                [$start, $end] = $this->closingWindow($closingDate, $year, $month);
+                [$start, $end] = $group->first()->closingWindow($year, $month);
                 $rows = \App\Models\Application::selectRaw('
                         campaign_id,
                         SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count,
@@ -81,7 +81,7 @@ class ApprovalReflectionController extends Controller
         $closingPassedCampaignIds = collect();
         if ($mode === 'monthly') {
             $closingPassedCampaignIds = $campaigns->filter(function ($c) use ($year, $month) {
-                return now()->gt($this->closingDateForPeriod($c->closing_date, $year, $month));
+                return now()->gt($c->closingDateForPeriod($year, $month));
             })->pluck('id');
         }
 
@@ -227,37 +227,6 @@ class ApprovalReflectionController extends Controller
         return response()->json(['referral_all_denied' => $newVal]);
     }
 
-    // closing_dateに応じて、表示中の期間（$year/$month）に対応する完了日の集計範囲を返す。
-    // 20日/25日締めは「前月の締め日翌日〜今月の締め日」を今月分として扱う（月末締めは暦月そのまま）
-    private function closingWindow(?string $closingDate, int $year, int $month): array
-    {
-        $monthStart = Carbon::createFromDate($year, $month, 1);
-
-        return match ($closingDate) {
-            '20日' => [
-                $monthStart->copy()->subMonthNoOverflow()->day(21)->startOfDay(),
-                $monthStart->copy()->day(20)->endOfDay(),
-            ],
-            '25日' => [
-                $monthStart->copy()->subMonthNoOverflow()->day(26)->startOfDay(),
-                $monthStart->copy()->day(25)->endOfDay(),
-            ],
-            default => [
-                $monthStart->copy()->startOfDay(),
-                $monthStart->copy()->endOfMonth()->endOfDay(),
-            ],
-        };
-    }
-
-    // closingWindow()の終了日時そのもの（＝この期間の締め日）。今日がこれを過ぎていれば
-    // この期間の実績は確定済みとみなせる
-    private function closingDateForPeriod(?string $closingDate, int $year, int $month): Carbon
-    {
-        [, $end] = $this->closingWindow($closingDate, $year, $month);
-
-        return $end;
-    }
-
     // 月選択プルダウンの候補。締め日20日/25日の案件は、完了日が締め日を過ぎていれば
     // 翌月の期間として扱う（closingWindow()/shiftedPeriod()は表裏の関係、常に一致させること）。
     // 単純に完了日の暦月でグループ化すると、締め日を過ぎた直後の数日分のデータが存在していても
@@ -283,7 +252,7 @@ class ApprovalReflectionController extends Controller
                 ->get();
 
             foreach ($rows as $row) {
-                [$py, $pm] = $this->shiftedPeriod($closingDate, (int) $row->y, (int) $row->m, (int) $row->d);
+                [$py, $pm] = Campaign::shiftedPeriod($closingDate, (int) $row->y, (int) $row->m, (int) $row->d);
                 $periodKeys->push(sprintf('%04d-%02d', $py, $pm));
             }
         }
@@ -301,22 +270,4 @@ class ApprovalReflectionController extends Controller
         })->values()->toArray();
     }
 
-    // 完了日(y,m,d)が、この締め日種別の下で実際にどの期間（年,月）に属するかを返す。
-    // closingWindow()と表裏の関係にあり、ロジックは必ず一致させること
-    private function shiftedPeriod(?string $closingDate, int $y, int $m, int $d): array
-    {
-        $cutoff = match ($closingDate) {
-            '20日' => 20,
-            '25日' => 25,
-            default => null,
-        };
-
-        if ($cutoff === null || $d <= $cutoff) {
-            return [$y, $m];
-        }
-
-        $next = Carbon::createFromDate($y, $m, 1)->addMonthNoOverflow();
-
-        return [$next->year, $next->month];
-    }
 }
