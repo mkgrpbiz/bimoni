@@ -163,12 +163,15 @@ class BillingController extends Controller
 
             // 確定粗利＝確定件数分の粗利（campaign.gross_profit=単価-モニターコスト） から
             // 漏れ経費・全否認コストを差し引いたもの。ダッシュボードの漏れ経費・全否認ロジック
-            // （DashboardSummaryService::monthlyMetrics()）と同じ考え方をこのページの確定件数ベースに
-            // 適用する。確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
+            // （DashboardSummaryService::monthlyMetrics()）と考え方は同じだが、ダッシュボードは
+            // 成果反映数（approvedCount）基準の見積りなのに対し、ここは「確定（billing確定）」の
+            // 粗利なので、漏れの基準は成果反映数ではなく実際に請求対象になった確定件数
+            // （confirmedCount）との差分を使う（＝完了したのに確定件数に入らなかった分が漏れ）。
+            // 確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
             // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
             // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
             $isDenied = $isAllDenied || $isReferralDenied;
-            $diffForProfit = max(0, $completedCount - $approvedCount);
+            $diffForProfit = max(0, $completedCount - $confirmedCount);
             $monitorCost   = $campaign->calculatedMonitorCost();
             $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
             $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
