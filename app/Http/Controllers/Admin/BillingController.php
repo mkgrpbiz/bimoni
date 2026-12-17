@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Application;
 use App\Models\BillingCarryover;
 use App\Models\BillingInvoiceSetting;
 use App\Models\Campaign;
@@ -16,6 +17,8 @@ class BillingController extends Controller
 {
     // 支払い日（payment_timing）→ 何ヶ月前の実績月を集計対象にするか
     private const OFFSET_MONTHS = ['翌月末' => 1, '翌々月末' => 2];
+
+    private const COMPLETED_STATUSES = ['completed', 'reported', 'approved', 'point_granted'];
 
     // 管理者管理の閲覧可能メニュー設定（accessible_menus）で許可された管理者のみアクセス可。
     // URLを直接叩いた場合もここで弾く。
@@ -47,6 +50,19 @@ class BillingController extends Controller
             ->where('payment_month', $month)
             ->get()->keyBy('campaign_id');
 
+        // 実施完了数（Application.completed_at基準）も成果反映数と同じオフセット単位で集計しておく。
+        // 月次は該当実績月1ヶ月分、累計は運用開始月以降の該当実績月を全部合算する
+        $completedCountsByOffset = [];
+        foreach (array_unique(self::OFFSET_MONTHS) as $offsetVal) {
+            $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offsetVal);
+            $completedCountsByOffset[$offsetVal] = Application::selectRaw('campaign_id, COUNT(*) as completed_count')
+                ->whereIn('status', self::COMPLETED_STATUSES)
+                ->whereYear('completed_at', $perf->year)
+                ->whereMonth('completed_at', $perf->month)
+                ->groupBy('campaign_id')
+                ->get()->keyBy('campaign_id');
+        }
+
         if ($mode === 'monthly') {
             $carryIn  = BillingCarryover::incomingFor($year, $month);
             $carryOut = (int) (BillingCarryover::where('year', $year)->where('month', $month)->value('amount') ?? 0);
@@ -55,6 +71,7 @@ class BillingController extends Controller
             // 支払いタイミング（翌月末=1ヶ月前, 翌々月末=2ヶ月前）によって対応する実績月の下限が異なるため、
             // オフセットごとに実績月の下限を計算してから集計する（オフセットの種類は現状1・2の2通りのみ）
             $reflectionsCumulativeByOffset = [];
+            $completedCountsCumulativeByOffset = [];
             foreach (array_unique(self::OFFSET_MONTHS) as $offsetVal) {
                 $minPerf = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1)
                     ->subMonthsNoOverflow($offsetVal);
@@ -67,6 +84,14 @@ class BillingController extends Controller
                                 $q2->where('period_year', $minPerf->year)->where('period_month', '>=', $minPerf->month);
                             });
                     })
+                    ->groupBy('campaign_id')
+                    ->get()->keyBy('campaign_id');
+
+                $completedCountsCumulativeByOffset[$offsetVal] = Application::selectRaw(
+                        'campaign_id, COUNT(*) as completed_count'
+                    )
+                    ->whereIn('status', self::COMPLETED_STATUSES)
+                    ->where('completed_at', '>=', $minPerf->copy()->startOfMonth())
                     ->groupBy('campaign_id')
                     ->get()->keyBy('campaign_id');
             }
@@ -98,9 +123,11 @@ class BillingController extends Controller
             $perfMonth = $perf->month;
 
             if ($mode === 'monthly') {
-                $approvedCount = $reflection->reflection_count ?? 0;
+                $approvedCount  = $reflection->reflection_count ?? 0;
+                $completedCount = $completedCountsByOffset[$offset]->get($campaign->id)->completed_count ?? 0;
             } else {
-                $approvedCount = $reflectionsCumulativeByOffset[$offset]->get($campaign->id)->reflection_count ?? 0;
+                $approvedCount  = $reflectionsCumulativeByOffset[$offset]->get($campaign->id)->reflection_count ?? 0;
+                $completedCount = $completedCountsCumulativeByOffset[$offset]->get($campaign->id)->completed_count ?? 0;
             }
 
             $record = $billingRecords->get($campaign->id);
@@ -146,6 +173,7 @@ class BillingController extends Controller
 
             $rows->push((object)[
                 'campaign'        => $campaign,
+                'completed_count' => $completedCount,
                 'approved_count'  => $approvedCount,
                 'provisional'     => $provisional,
                 'confirmed_count' => $confirmedCount,
@@ -169,6 +197,7 @@ class BillingController extends Controller
         $billingAmount = $confirmedSales - $carryIn - $totalExpense;
 
         // 売上確定進捗カード用の集計。合計成果反映数には前月持越分も含める（暫定売上の算出と揃えるため）
+        $totalCompletedCount = $rows->sum('completed_count');
         $totalApprovedCount  = $rows->sum('approved_count') + $rows->sum('carry_in_count');
         $totalConfirmedCount = $rows->sum('confirmed_count');
 
@@ -218,7 +247,7 @@ class BillingController extends Controller
             'rows', 'year', 'month', 'mode', 'months', 'cumulativePeriodLabel', 'cumulativeChartData',
             'invoiceEnabled', 'carryIn', 'carryOut',
             'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount',
-            'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
+            'totalCompletedCount', 'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
             'doneCampaignCount', 'totalCampaignCount', 'undoneCampaignCount', 'doneCampaignRate'
         ));
     }

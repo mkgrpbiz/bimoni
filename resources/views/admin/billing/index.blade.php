@@ -63,7 +63,11 @@
 </div>
 
 {{-- 売上確定状況サマリーカード --}}
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+    <div class="bg-white rounded-lg shadow p-4">
+        <p class="text-xs text-gray-700 mb-1">合計実施完了数</p>
+        <p class="text-xl font-bold text-gray-800">{{ number_format($totalCompletedCount) }}</p>
+    </div>
     <div class="bg-white rounded-lg shadow p-4">
         <p class="text-xs text-gray-700 mb-1">合計成果反映数</p>
         <p class="text-xl font-bold text-gray-800">{{ number_format($totalApprovedCount) }}</p>
@@ -177,6 +181,17 @@
 
             {{-- 下段 --}}
             <div class="flex items-end gap-4">
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400">
+                        実施完了数
+                        @if($mode === 'monthly' && $row->perf_year)
+                            <span class="text-gray-300">（{{ $row->perf_year }}年{{ $row->perf_month }}月実績）</span>
+                        @elseif($mode === 'cumulative')
+                            <span class="text-gray-300">（全期間合計）</span>
+                        @endif
+                    </p>
+                    <p class="text-sm font-medium text-gray-800">{{ $row->completed_count }}</p>
+                </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">
                         成果反映数
