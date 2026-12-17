@@ -168,9 +168,13 @@ class DashboardSummaryService
             ->get()->keyBy('campaign_id');
 
         // 漏れ経費・全否認コスト（キャンペーン単位で集計してから計算）
-        // is_all_denied は月ごとの実績フラグなので、$reflectionsが既に対象期間（月次はその月、累計は
-        // MAX(is_all_denied)で集約済み）にスコープされている前提でそのまま判定する。案件横断で
-        // 別クエリを取り直すと他の月の全否認扱いまで波及するバグになる（2026-09-29修正）
+        // is_all_denied/referral_all_denied は月ごとの実績フラグなので、$reflectionsが既に対象期間
+        // （月次はその月、累計はEXCLUDE_PERIOD_SQLで集約済み）にスコープされている前提でそのまま判定する。
+        // 案件横断で別クエリを取り直すと他の月の全否認扱いまで波及するバグになる（2026-09-29修正）
+        //
+        // コスト単価は案件編集画面のモニターコスト自動計算（calculatedMonitorCost、コース指定設定・
+        // 初回解約返送費も考慮済み・紹介単価込み）にcampaign.gross_profitの算出式と揃える（2026-12-17修正）。
+        // 全否認・紹介全否認はどちらも紹介報酬が一切発生しないため、単価から紹介単価を差し引く
         $leakCost = 0;
         $allDenied = 0;
         $campaigns = Campaign::all()->keyBy('id');
@@ -181,18 +185,19 @@ class DashboardSummaryService
             }
 
             $completedCount = $appStats->get($campaignId)?->completed_count ?? 0;
-            $totalReflected = $recs->filter(fn ($r) => ! $r->is_all_denied)->sum('reflection_count');
-            $isAllDenied = $recs->contains(fn ($r) => $r->is_all_denied);
+            $isDenied = $recs->contains(fn ($r) => $r->is_all_denied || $r->referral_all_denied);
+            $reflectedCount = $isDenied
+                ? $recs->filter(fn ($r) => $r->is_all_denied || $r->referral_all_denied)->sum('reflection_count')
+                : $recs->sum('reflection_count');
+            $diff = max(0, $completedCount - $reflectedCount);
+            $monitorCost = $c->calculatedMonitorCost();
 
-            if ($isAllDenied) {
-                // 全否認コスト = 実施数 × (初回+継続×率 + 協力金)
-                $productCost = ($c->initial_purchase_fee ?? 0) + ($c->recurring_purchase_fee ?? 0) * (($c->continuation_rate ?? 0) / 100);
-                $allDenied += $completedCount * ($productCost + ($c->cooperation_fee ?? 0));
+            if ($isDenied) {
+                // 全否認・紹介全否認コスト = (実施数 - 反映数) × (モニターコスト - 紹介単価)
+                $allDenied += $diff * max(0, $monitorCost - ($c->referral_fee ?? 0));
             } else {
-                // 漏れ経費 = (実施数 - 承認数) × (初回購入費 + 協力金 + 紹介単価)
-                $diff = max(0, $completedCount - $totalReflected);
-                $perUnit = ($c->initial_purchase_fee ?? 0) + ($c->cooperation_fee ?? 0) + ($c->referral_fee ?? 0);
-                $leakCost += $diff * $perUnit;
+                // 漏れ経費 = (実施数 - 反映数) × モニターコスト
+                $leakCost += $diff * $monitorCost;
             }
         }
 
