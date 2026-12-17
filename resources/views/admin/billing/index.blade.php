@@ -153,7 +153,7 @@
                 @if($row->is_all_denied)
                     <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
                 @endif
-                @if($row->completed_count > 0 && $row->confirmed_count / $row->completed_count <= 0.7)
+                @if($row->is_done && $row->completed_count > 0 && $row->confirmed_count / $row->completed_count <= 0.7)
                     <span class="ml-1 text-xs text-red-600 font-bold">（⚠️確定率70%以下）</span>
                 @endif
             </p>
