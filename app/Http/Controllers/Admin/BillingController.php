@@ -234,6 +234,11 @@ class BillingController extends Controller
             $doneCompletedSum      = 0;
             $doneConfirmedCountSum = 0;
 
+            // 確定粗利も確定率と同じく、累計モードでは「今表示中の1ヶ月分」ではなく運用開始月から
+            // 現在月までの全月をmonthStats()で合算する（そうしないと、まだ確定(is_done)されて
+            // いない今月だけを見てしまい、既に確定済みの過去月の粗利が反映されず0になってしまう）
+            $totalConfirmedGrossProfit = 0;
+
             // createFromDate()は時刻部分を現在時刻のまま引き継ぐため、startOfMonth()で時刻を
             // 0時に揃えた$endと比較すると、同じ年月でも時刻の差でlte()がfalseになり当月が
             // ループから漏れることがあった（日付だけを見たいので明示的にstartOfDay()で揃える）
@@ -243,6 +248,7 @@ class BillingController extends Controller
                 $stats = $this->monthStats($cursor->year, $cursor->month);
                 $doneCompletedSum      += $stats['doneCompleted'];
                 $doneConfirmedCountSum += $stats['doneConfirmedCount'];
+                $totalConfirmedGrossProfit += $stats['grossProfit'];
                 $cursor->addMonthNoOverflow();
             }
 
