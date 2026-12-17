@@ -199,38 +199,40 @@ class BillingController extends Controller
         $undoneCampaignCount = $totalCampaignCount - $doneCampaignCount;
         $doneCampaignRate   = $totalCampaignCount > 0 ? (int) round($doneCampaignCount / $totalCampaignCount * 100) : 0;
 
-        // 確定率・売上確定率は「全案件が完了（is_done）した月」だけを対象に集計する（未確定のまま
-        // 計算すると意味のない暫定値になるため）。月次は選択中の月自体が全確定しているかどうかだけで判定。
-        // 累計は運用開始月〜今月までの各月を1つずつ確認し、全確定している月の分だけ合算する
+        // 確定率＝確定件数/実施完了数、売上確定率＝確定売上/暫定売上。どちらも確定済み（is_done）の
+        // 案件だけを対象に集計する（未確定の案件は計算に入れない。以前は「対象期間の全案件が
+        // is_done」でないと丸ごとnullにしていたが、一部だけ確定済みでもその分だけ計算できる方が実用的なため変更）
         if ($mode === 'monthly') {
-            if ($totalCampaignCount > 0 && $doneCampaignCount === $totalCampaignCount) {
-                $confirmedCountRate = $totalApprovedCount > 0 ? (int) round($totalConfirmedCount / $totalApprovedCount * 100) : 0;
-                $salesConfirmedRate = $provisionalSales > 0 ? (int) round($confirmedSales / $provisionalSales * 100) : 0;
-            } else {
-                $confirmedCountRate = null;
-                $salesConfirmedRate = null;
-            }
-        } else {
-            $fullyDoneApproved      = 0;
-            $fullyDoneConfirmed     = 0;
-            $fullyDoneProvisional   = 0;
-            $fullyDoneConfirmedSales = 0;
+            $doneRows = $rows->where('is_done', true);
+            $doneCompletedSum      = $doneRows->sum('completed_count') + $doneRows->sum('carry_in_count');
+            $doneConfirmedCountSum = $doneRows->sum('confirmed_count');
+            $doneProvisionalSum    = $doneRows->sum('provisional');
+            $doneConfirmedSalesSum = $doneRows->sum('confirmed');
 
-            $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
+            $confirmedCountRate = $doneCompletedSum > 0 ? (int) round($doneConfirmedCountSum / $doneCompletedSum * 100) : null;
+            $salesConfirmedRate = $doneProvisionalSum > 0 ? (int) round($doneConfirmedSalesSum / $doneProvisionalSum * 100) : null;
+        } else {
+            $doneCompletedSum      = 0;
+            $doneConfirmedCountSum = 0;
+            $doneProvisionalSum    = 0;
+            $doneConfirmedSalesSum = 0;
+
+            // createFromDate()は時刻部分を現在時刻のまま引き継ぐため、startOfMonth()で時刻を
+            // 0時に揃えた$endと比較すると、同じ年月でも時刻の差でlte()がfalseになり当月が
+            // ループから漏れることがあった（日付だけを見たいので明示的にstartOfDay()で揃える）
+            $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1)->startOfDay();
             $end    = now()->copy()->startOfMonth();
             while ($cursor->lte($end)) {
                 $stats = $this->monthStats($cursor->year, $cursor->month);
-                if ($stats['rowCount'] > 0 && $stats['doneCount'] === $stats['rowCount']) {
-                    $fullyDoneApproved       += $stats['totalApproved'];
-                    $fullyDoneConfirmed      += $stats['totalConfirmed'];
-                    $fullyDoneProvisional    += $stats['provisional'];
-                    $fullyDoneConfirmedSales += $stats['confirmedSales'];
-                }
+                $doneCompletedSum      += $stats['doneCompleted'];
+                $doneConfirmedCountSum += $stats['doneConfirmedCount'];
+                $doneProvisionalSum    += $stats['doneProvisional'];
+                $doneConfirmedSalesSum += $stats['doneConfirmedSales'];
                 $cursor->addMonthNoOverflow();
             }
 
-            $confirmedCountRate = $fullyDoneApproved > 0 ? (int) round($fullyDoneConfirmed / $fullyDoneApproved * 100) : null;
-            $salesConfirmedRate = $fullyDoneProvisional > 0 ? (int) round($fullyDoneConfirmedSales / $fullyDoneProvisional * 100) : null;
+            $confirmedCountRate = $doneCompletedSum > 0 ? (int) round($doneConfirmedCountSum / $doneCompletedSum * 100) : null;
+            $salesConfirmedRate = $doneProvisionalSum > 0 ? (int) round($doneConfirmedSalesSum / $doneProvisionalSum * 100) : null;
         }
 
         $cumulativePeriodLabel = self::CUMULATIVE_PERIOD_LABEL;
@@ -339,17 +341,16 @@ class BillingController extends Controller
         $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
         for ($i = 0; $i < self::CUMULATIVE_PERIOD_LENGTH_MONTHS; $i++) {
             $stats = $this->monthStats($cursor->year, $cursor->month);
-            $isFullyDone = $stats['rowCount'] > 0 && $stats['doneCount'] === $stats['rowCount'];
 
             $labels[]          = $cursor->format('n') . '月';
             $provisional[]     = $stats['provisional'];
             $confirmedSales[]  = $stats['confirmedSales'];
             $totalApproved[]   = $stats['totalApproved'];
             $totalConfirmed[]  = $stats['totalConfirmed'];
-            $confirmedCountRate[] = $isFullyDone && $stats['totalApproved'] > 0
-                ? (int) round($stats['totalConfirmed'] / $stats['totalApproved'] * 100) : null;
-            $salesConfirmedRate[] = $isFullyDone && $stats['provisional'] > 0
-                ? (int) round($stats['confirmedSales'] / $stats['provisional'] * 100) : null;
+            $confirmedCountRate[] = $stats['doneCompleted'] > 0
+                ? (int) round($stats['doneConfirmedCount'] / $stats['doneCompleted'] * 100) : null;
+            $salesConfirmedRate[] = $stats['doneProvisional'] > 0
+                ? (int) round($stats['doneConfirmedSales'] / $stats['doneProvisional'] * 100) : null;
 
             $cursor->addMonthNoOverflow();
         }
@@ -371,8 +372,12 @@ class BillingController extends Controller
         $totalConfirmed = 0;
         $provisional    = 0;
         $confirmedSales = 0;
-        $doneCount      = 0;
-        $rowCount       = 0;
+
+        // 確定率・売上確定率用。確定済み（is_done）の案件だけを対象に集計する
+        $doneCompleted      = 0;
+        $doneConfirmedCount = 0;
+        $doneProvisional    = 0;
+        $doneConfirmedSales = 0;
 
         foreach ($campaigns as $campaign) {
             $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
@@ -400,15 +405,30 @@ class BillingController extends Controller
             if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
 
             $unitPrice = $campaign->campaign_unit_price ?? 0;
+            $rowProvisional    = ($approvedCount + $carryInCount) * $unitPrice;
+            $rowConfirmedSales = $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
+
             $totalApproved  += $approvedCount + $carryInCount;
             $totalConfirmed += $confirmedCount;
-            $provisional    += ($approvedCount + $carryInCount) * $unitPrice;
-            $confirmedSales += $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
-            $rowCount++;
-            if ($isDone) $doneCount++;
+            $provisional    += $rowProvisional;
+            $confirmedSales += $rowConfirmedSales;
+
+            if ($isDone) {
+                [$windowStart, $windowEnd] = $campaign->closingWindow($perf->year, $perf->month);
+                $completedCount = Application::where('campaign_id', $campaign->id)
+                    ->whereIn('status', self::COMPLETED_STATUSES)
+                    ->whereBetween('completed_at', [$windowStart, $windowEnd])
+                    ->count();
+
+                $doneCompleted      += $completedCount + $carryInCount;
+                $doneConfirmedCount += $confirmedCount;
+                $doneProvisional    += $rowProvisional;
+                $doneConfirmedSales += $rowConfirmedSales;
+            }
         }
 
-        return compact('totalApproved', 'totalConfirmed', 'provisional', 'confirmedSales', 'doneCount', 'rowCount');
+        return compact('totalApproved', 'totalConfirmed', 'provisional', 'confirmedSales',
+            'doneCompleted', 'doneConfirmedCount', 'doneProvisional', 'doneConfirmedSales');
     }
 
     // 運用開始月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）

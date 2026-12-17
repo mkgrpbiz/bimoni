@@ -77,11 +77,11 @@
         <p class="text-xl font-bold text-gray-800">{{ number_format($totalConfirmedCount) }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">確定率<span class="text-gray-400">（{{ $mode === 'cumulative' ? '全確定月のみで計算' : '全確定で計算' }}）</span></p>
+        <p class="text-xs text-gray-700 mb-1">確定率<span class="text-gray-400">（確定済み案件で計算）</span></p>
         <p class="text-xl font-bold text-gray-800">{{ $confirmedCountRate === null ? '－' : $confirmedCountRate.'%' }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">売上確定率<span class="text-gray-400">（{{ $mode === 'cumulative' ? '全確定月のみで計算' : '全確定で計算' }}）</span></p>
+        <p class="text-xs text-gray-700 mb-1">売上確定率<span class="text-gray-400">（確定済み案件で計算）</span></p>
         <p class="text-xl font-bold text-gray-800">{{ $salesConfirmedRate === null ? '－' : $salesConfirmedRate.'%' }}</p>
     </div>
 </div>
