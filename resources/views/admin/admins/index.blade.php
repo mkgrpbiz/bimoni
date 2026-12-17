@@ -18,6 +18,19 @@
     <div class="bg-red-100 text-red-800 px-4 py-2 rounded mb-4 text-sm">{{ session('error') }}</div>
 @endif
 
+<div class="bg-white dark:bg-gray-800 rounded-lg shadow p-5 mb-5">
+    <p class="text-sm font-bold text-gray-700 dark:text-gray-200 mb-1">共有用のログインページURL</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">下記URLと、管理者のメールアドレス・パスワードを共有してください。</p>
+    <div class="flex items-center gap-2 bg-gray-50 dark:bg-gray-700 border dark:border-gray-600 rounded-lg px-3 py-2.5">
+        <input type="text" id="login-url-input" value="{{ $loginUrl }}" readonly
+               class="flex-1 min-w-0 bg-transparent text-sm text-gray-700 dark:text-gray-200 outline-none">
+        <button type="button" onclick="copyLoginUrl()"
+                class="shrink-0 bg-pink-500 text-white text-xs px-3 py-1.5 rounded hover:bg-pink-600">
+            コピー
+        </button>
+    </div>
+</div>
+
 <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-x-auto">
     <table class="w-full text-sm">
         <thead class="bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
@@ -86,4 +99,18 @@
         </tbody>
     </table>
 </div>
+
+<script>
+function copyLoginUrl() {
+    const input = document.getElementById('login-url-input');
+    try {
+        input.focus();
+        input.setSelectionRange(0, input.value.length);
+        document.execCommand('copy');
+    } catch (e) {
+        if (navigator.clipboard) navigator.clipboard.writeText(input.value).catch(() => {});
+    }
+    alert('コピーしました');
+}
+</script>
 @endsection

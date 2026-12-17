@@ -51,7 +51,8 @@ class AdminManagerController extends Controller
     {
         $this->requireAdmin();
         $admins = Admin::orderBy('id')->get();
-        return view('admin.admins.index', compact('admins'));
+        $loginUrl = route('admin.login');
+        return view('admin.admins.index', compact('admins', 'loginUrl'));
     }
 
     public function create(): View
