@@ -112,7 +112,8 @@
             <tr class="{{ $isAllDenied ? 'bg-red-50 hover:bg-red-100' : 'even:bg-gray-50 hover:bg-gray-100' }} {{ $campaign->is_visible ? '' : 'opacity-50' }}"
                 data-campaign="{{ $campaign->id }}"
                 data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
-                data-gross-profit="{{ (int)($campaign->gross_profit ?? 0) }}">
+                data-gross-profit="{{ (int)($campaign->gross_profit ?? 0) }}"
+                data-completed="{{ $completedCount }}">
                 <td class="px-2 py-3 text-center text-gray-400 drag-handle cursor-grab select-none text-base">≡</td>
                 <td class="px-4 py-3">
                     <span class="font-medium text-gray-800">{{ $campaign->title }}</span>
@@ -140,6 +141,8 @@
                                data-month="{{ $month }}">
                         <button onclick="saveReflection({{ $campaign->id }}, this)"
                                 class="text-xs bg-pink-500 text-white px-2 py-1 rounded hover:bg-pink-600">保存</button>
+                        <span class="reflect-warning text-sm" title="実施完了数に対して反映数が70%未満です"
+                              style="{{ ($completedCount > 0 && $reflectCount / $completedCount < 0.7) ? '' : 'display:none' }}">⚠️</span>
                     </div>
                 </td>
                 <td class="px-3 py-3 text-right font-medium cell-sales">¥{{ number_format($sales) }}</td>
@@ -284,6 +287,10 @@ async function saveReflection(campaignId, btn) {
         grossCell.textContent = '¥' + gross.toLocaleString();
         grossCell.className = grossCell.className.replace(/text-(red|green)-\d+/, '');
         grossCell.classList.add(gross < 0 ? 'text-red-600' : 'text-green-700');
+
+        const completed = parseInt(row.dataset.completed) || 0;
+        row.querySelector('.reflect-warning').style.display =
+            (completed > 0 && count / completed < 0.7) ? '' : 'none';
 
         updateTotals();
 
