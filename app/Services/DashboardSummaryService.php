@@ -157,15 +157,35 @@ class DashboardSummaryService
         // 売上 = 承認数 × 案件単価
         $sales = $reflections->sum(fn ($r) => $r->reflection_count * ($r->campaign?->campaign_unit_price ?? 0));
 
-        // 実施数を承認反映ページと同じロジックで取得（completed_at ベース）
-        $appStats = Application::selectRaw('
-                campaign_id,
-                SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count
-            ')
-            ->when($mode === 'monthly', fn ($q) => $q->whereYear('completed_at', $year)->whereMonth('completed_at', $month))
-            ->when($mode !== 'monthly', fn ($q) => $q->whereRaw("completed_at >= '2026-02-01'"))
-            ->groupBy('campaign_id')
-            ->get()->keyBy('campaign_id');
+        // 実施数を承認反映ページと同じロジックで取得（completed_at ベース）。reflection_count側は
+        // 締め日（closing_date）基準の期間で保存済みのため、ここも単純な暦月ではなくCampaign::closingWindow()
+        // で締め日を考慮しないと、20日/25日締めの案件で漏れ経費・全否認コストの比較対象がズレる
+        // （2026-12-17修正。累計モードは成果反映側もEXCLUDE_PERIOD_SQLで単純な日付floorのため従来通り）
+        if ($mode === 'monthly') {
+            $appStatsCollection = collect();
+            $campaignsForClosing = Campaign::select('id', 'closing_date')->get();
+            foreach ($campaignsForClosing->groupBy(fn ($c) => $c->closing_date ?? '月末') as $group) {
+                [$windowStart, $windowEnd] = $group->first()->closingWindow($year, $month);
+                $rows = Application::selectRaw('
+                        campaign_id,
+                        SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count
+                    ')
+                    ->whereIn('campaign_id', $group->pluck('id'))
+                    ->whereBetween('completed_at', [$windowStart, $windowEnd])
+                    ->groupBy('campaign_id')
+                    ->get();
+                $appStatsCollection = $appStatsCollection->merge($rows);
+            }
+            $appStats = $appStatsCollection->keyBy('campaign_id');
+        } else {
+            $appStats = Application::selectRaw('
+                    campaign_id,
+                    SUM(CASE WHEN status IN (\'completed\',\'reported\',\'approved\',\'point_granted\') THEN 1 ELSE 0 END) as completed_count
+                ')
+                ->whereRaw("completed_at >= '2026-02-01'")
+                ->groupBy('campaign_id')
+                ->get()->keyBy('campaign_id');
+        }
 
         // 漏れ経費・全否認コスト（キャンペーン単位で集計してから計算）
         // is_all_denied/referral_all_denied は月ごとの実績フラグなので、$reflectionsが既に対象期間
