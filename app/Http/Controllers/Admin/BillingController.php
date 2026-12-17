@@ -84,6 +84,7 @@ class BillingController extends Controller
         $provisionalSales = 0;
         $confirmedSales    = 0;
         $totalExpense      = 0;
+        $totalConfirmedGrossProfit = 0;
 
         foreach ($campaigns as $campaign) {
             $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
@@ -98,7 +99,8 @@ class BillingController extends Controller
                 ->where('period_year', $perf->year)
                 ->where('period_month', $perf->month)
                 ->first();
-            $isAllDenied = (bool) ($reflection->is_all_denied ?? false);
+            $isAllDenied      = (bool) ($reflection->is_all_denied ?? false);
+            $isReferralDenied = (bool) ($reflection->referral_all_denied ?? false);
             $perfYear  = $perf->year;
             $perfMonth = $perf->month;
 
@@ -159,9 +161,24 @@ class BillingController extends Controller
             $provisional = (int) round(($approvedCount + $carryInCount) * $unitPrice);
             $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
 
+            // 確定粗利＝確定件数分の粗利（campaign.gross_profit=単価-モニターコスト） から
+            // 漏れ経費・全否認コストを差し引いたもの。ダッシュボードの漏れ経費・全否認ロジック
+            // （DashboardSummaryService::monthlyMetrics()）と同じ考え方をこのページの確定件数ベースに
+            // 適用する。確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
+            // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
+            // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
+            $isDenied = $isAllDenied || $isReferralDenied;
+            $diffForProfit = max(0, $completedCount - $approvedCount);
+            $monitorCost   = $campaign->calculatedMonitorCost();
+            $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
+            $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
+            $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
+            $grossProfitRow = $isDone ? $confirmedProfitRow - $leakCostRow - $deniedCostRow : 0;
+
             $provisionalSales += $provisional;
             $confirmedSales   += $confirmed;
             $totalExpense     += $expense;
+            $totalConfirmedGrossProfit += $grossProfitRow;
 
             $rows->push((object)[
                 'campaign'        => $campaign,
@@ -170,6 +187,7 @@ class BillingController extends Controller
                 'provisional'     => $provisional,
                 'confirmed_count' => $confirmedCount,
                 'confirmed'       => $confirmed,
+                'gross_profit'    => $grossProfitRow,
                 'expense'         => $expense,
                 'note'            => $note,
                 'is_all_denied'   => $isAllDenied,
@@ -199,23 +217,18 @@ class BillingController extends Controller
         $undoneCampaignCount = $totalCampaignCount - $doneCampaignCount;
         $doneCampaignRate   = $totalCampaignCount > 0 ? (int) round($doneCampaignCount / $totalCampaignCount * 100) : 0;
 
-        // 確定率＝確定件数/実施完了数、売上確定率＝確定売上/暫定売上。どちらも確定済み（is_done）の
-        // 案件だけを対象に集計する（未確定の案件は計算に入れない。以前は「対象期間の全案件が
-        // is_done」でないと丸ごとnullにしていたが、一部だけ確定済みでもその分だけ計算できる方が実用的なため変更）
+        // 確定率＝確定件数/実施完了数。確定済み（is_done）の案件だけを対象に集計する（未確定の
+        // 案件は計算に入れない。以前は「対象期間の全案件がis_done」でないと丸ごとnullにしていたが、
+        // 一部だけ確定済みでもその分だけ計算できる方が実用的なため変更）
         if ($mode === 'monthly') {
             $doneRows = $rows->where('is_done', true);
             $doneCompletedSum      = $doneRows->sum('completed_count') + $doneRows->sum('carry_in_count');
             $doneConfirmedCountSum = $doneRows->sum('confirmed_count');
-            $doneProvisionalSum    = $doneRows->sum('provisional');
-            $doneConfirmedSalesSum = $doneRows->sum('confirmed');
 
             $confirmedCountRate = $doneCompletedSum > 0 ? (int) round($doneConfirmedCountSum / $doneCompletedSum * 100) : null;
-            $salesConfirmedRate = $doneProvisionalSum > 0 ? (int) round($doneConfirmedSalesSum / $doneProvisionalSum * 100) : null;
         } else {
             $doneCompletedSum      = 0;
             $doneConfirmedCountSum = 0;
-            $doneProvisionalSum    = 0;
-            $doneConfirmedSalesSum = 0;
 
             // createFromDate()は時刻部分を現在時刻のまま引き継ぐため、startOfMonth()で時刻を
             // 0時に揃えた$endと比較すると、同じ年月でも時刻の差でlte()がfalseになり当月が
@@ -226,13 +239,10 @@ class BillingController extends Controller
                 $stats = $this->monthStats($cursor->year, $cursor->month);
                 $doneCompletedSum      += $stats['doneCompleted'];
                 $doneConfirmedCountSum += $stats['doneConfirmedCount'];
-                $doneProvisionalSum    += $stats['doneProvisional'];
-                $doneConfirmedSalesSum += $stats['doneConfirmedSales'];
                 $cursor->addMonthNoOverflow();
             }
 
             $confirmedCountRate = $doneCompletedSum > 0 ? (int) round($doneConfirmedCountSum / $doneCompletedSum * 100) : null;
-            $salesConfirmedRate = $doneProvisionalSum > 0 ? (int) round($doneConfirmedSalesSum / $doneProvisionalSum * 100) : null;
         }
 
         $cumulativePeriodLabel = self::CUMULATIVE_PERIOD_LABEL;
@@ -241,8 +251,8 @@ class BillingController extends Controller
         return view('admin.billing.index', compact(
             'rows', 'year', 'month', 'mode', 'months', 'cumulativePeriodLabel', 'cumulativeChartData',
             'invoiceEnabled', 'carryIn', 'carryOut',
-            'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount',
-            'totalCompletedCount', 'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate', 'salesConfirmedRate',
+            'provisionalSales', 'confirmedSales', 'totalExpense', 'billingAmount', 'totalConfirmedGrossProfit',
+            'totalCompletedCount', 'totalApprovedCount', 'totalConfirmedCount', 'confirmedCountRate',
             'doneCampaignCount', 'totalCampaignCount', 'undoneCampaignCount', 'doneCampaignRate'
         ));
     }
@@ -336,7 +346,6 @@ class BillingController extends Controller
         $totalApproved = [];
         $totalConfirmed = [];
         $confirmedCountRate = [];
-        $salesConfirmedRate = [];
 
         $cursor = Carbon::createFromDate(self::MIN_PAYMENT_YEAR, self::MIN_PAYMENT_MONTH, 1);
         for ($i = 0; $i < self::CUMULATIVE_PERIOD_LENGTH_MONTHS; $i++) {
@@ -349,16 +358,14 @@ class BillingController extends Controller
             $totalConfirmed[]  = $stats['totalConfirmed'];
             $confirmedCountRate[] = $stats['doneCompleted'] > 0
                 ? (int) round($stats['doneConfirmedCount'] / $stats['doneCompleted'] * 100) : null;
-            $salesConfirmedRate[] = $stats['doneProvisional'] > 0
-                ? (int) round($stats['doneConfirmedSales'] / $stats['doneProvisional'] * 100) : null;
 
             $cursor->addMonthNoOverflow();
         }
 
-        return compact('labels', 'provisional', 'confirmedSales', 'totalApproved', 'totalConfirmed', 'confirmedCountRate', 'salesConfirmedRate');
+        return compact('labels', 'provisional', 'confirmedSales', 'totalApproved', 'totalConfirmed', 'confirmedCountRate');
     }
 
-    // 確定率・売上確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
+    // 確定率の累計集計用。指定した支払い月1ヶ月分だけの承認件数・確定件数・
     // 暫定/確定売上・完了件数を、index()のメインループと同じ条件で計算する（画面表示用の$rowsは作らない軽量版）
     private function monthStats(int $year, int $month): array
     {
@@ -373,11 +380,9 @@ class BillingController extends Controller
         $provisional    = 0;
         $confirmedSales = 0;
 
-        // 確定率・売上確定率用。確定済み（is_done）の案件だけを対象に集計する
+        // 確定率用。確定済み（is_done）の案件だけを対象に集計する
         $doneCompleted      = 0;
         $doneConfirmedCount = 0;
-        $doneProvisional    = 0;
-        $doneConfirmedSales = 0;
 
         foreach ($campaigns as $campaign) {
             $offset = self::OFFSET_MONTHS[$campaign->payment_timing] ?? null;
@@ -422,13 +427,11 @@ class BillingController extends Controller
 
                 $doneCompleted      += $completedCount + $carryInCount;
                 $doneConfirmedCount += $confirmedCount;
-                $doneProvisional    += $rowProvisional;
-                $doneConfirmedSales += $rowConfirmedSales;
             }
         }
 
         return compact('totalApproved', 'totalConfirmed', 'provisional', 'confirmedSales',
-            'doneCompleted', 'doneConfirmedCount', 'doneProvisional', 'doneConfirmedSales');
+            'doneCompleted', 'doneConfirmedCount');
     }
 
     // 運用開始月〜翌々月までを選択肢にする（支払いは最大翌々月末のため、先の月も選べるようにしておく）

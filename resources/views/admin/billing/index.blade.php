@@ -81,8 +81,8 @@
         <p class="text-xl font-bold text-gray-800">{{ $confirmedCountRate === null ? '－' : $confirmedCountRate.'%' }}</p>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <p class="text-xs text-gray-700 mb-1">売上確定率<span class="text-gray-400">（確定済み案件で計算）</span></p>
-        <p class="text-xl font-bold text-gray-800">{{ $salesConfirmedRate === null ? '－' : $salesConfirmedRate.'%' }}</p>
+        <p class="text-xs text-gray-700 mb-1">確定粗利<span class="text-gray-400">（確定済み案件で計算）</span></p>
+        <p class="text-xl font-bold text-gray-800">¥{{ number_format($totalConfirmedGrossProfit) }}</p>
     </div>
 </div>
 
@@ -122,7 +122,7 @@
         <canvas id="chart-billing-count" height="200"></canvas>
     </div>
     <div class="bg-white rounded-lg shadow p-4">
-        <h3 class="text-sm font-bold text-gray-700 mb-3">確定率・売上確定率（{{ $cumulativePeriodLabel }}）</h3>
+        <h3 class="text-sm font-bold text-gray-700 mb-3">確定率（{{ $cumulativePeriodLabel }}）</h3>
         <canvas id="chart-billing-rate" height="200"></canvas>
     </div>
 </div>
@@ -227,6 +227,12 @@
                         @endif
                     </p>
                 </div>
+                @if($row->is_done)
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400">確定粗利</p>
+                    <p class="text-sm font-bold text-gray-800">¥{{ number_format($row->gross_profit) }}</p>
+                </div>
+                @endif
                 <div class="flex-1 min-w-0">
                     <p class="text-xs text-gray-400">翌月請求件数</p>
                     <input type="number" min="0" value="{{ $row->next_month_billing_count }}" @disabled($row->is_done)
@@ -489,15 +495,6 @@ new Chart(document.getElementById('chart-billing-rate'), {
                 data: billingChartData.confirmedCountRate,
                 borderColor: '#ec4899',
                 backgroundColor: 'rgba(236,72,153,0.08)',
-                tension: 0.3,
-                fill: true,
-                spanGaps: false,
-            },
-            {
-                label: '売上確定率',
-                data: billingChartData.salesConfirmedRate,
-                borderColor: '#8b5cf6',
-                backgroundColor: 'rgba(139,92,246,0.08)',
                 tension: 0.3,
                 fill: true,
                 spanGaps: false,
