@@ -17,19 +17,19 @@
 
         {{-- はじめ方 --}}
         <div class="bg-white rounded-2xl p-5 mb-6 border border-pink-200">
-            <p class="text-base font-bold text-pink-700 mb-4 text-center">はじめ方</p>
+            <p class="text-lg font-bold text-pink-700 mb-4 text-center">はじめ方</p>
             <div class="space-y-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-6 h-6 rounded-full bg-pink-500 text-white text-xs font-bold flex items-center justify-center shrink-0">1</div>
-                    <p class="text-sm text-gray-700">「LINEで登録する」から登録</p>
+                    <div class="w-7 h-7 rounded-full bg-pink-500 text-white text-sm font-bold flex items-center justify-center shrink-0">1</div>
+                    <p class="text-base text-gray-700">「LINEで登録する」から登録</p>
                 </div>
                 <div class="flex items-center gap-3">
-                    <div class="w-6 h-6 rounded-full bg-pink-500 text-white text-xs font-bold flex items-center justify-center shrink-0">2</div>
-                    <p class="text-sm text-gray-700">案件一覧からモニター応募</p>
+                    <div class="w-7 h-7 rounded-full bg-pink-500 text-white text-sm font-bold flex items-center justify-center shrink-0">2</div>
+                    <p class="text-base text-gray-700">案件一覧からモニター応募</p>
                 </div>
                 <div class="flex items-center gap-3">
-                    <div class="w-6 h-6 rounded-full bg-pink-500 text-white text-xs font-bold flex items-center justify-center shrink-0">3</div>
-                    <p class="text-sm text-gray-700">案内がLINEに届きモニター開始</p>
+                    <div class="w-7 h-7 rounded-full bg-pink-500 text-white text-sm font-bold flex items-center justify-center shrink-0">3</div>
+                    <p class="text-base text-gray-700">案内がLINEに届きモニター開始</p>
                 </div>
             </div>
         </div>
