@@ -15,15 +15,6 @@
 
     <div class="px-5 pt-6">
 
-        {{-- エージェント紹介バッジ --}}
-        @if($agentName)
-        <div class="flex items-center justify-center gap-2 mb-6">
-            <span class="h-px flex-1 bg-gray-200"></span>
-            <span class="text-xs text-gray-400 whitespace-nowrap">{{ $agentName }} からのご招待</span>
-            <span class="h-px flex-1 bg-gray-200"></span>
-        </div>
-        @endif
-
         {{-- はじめ方 --}}
         <div class="bg-pink-50 rounded-2xl p-5 mb-6">
             <p class="text-base font-bold text-pink-600 mb-4 text-center">はじめ方</p>
