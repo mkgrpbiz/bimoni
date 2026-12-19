@@ -5,6 +5,10 @@
 @section('content')
 <div class="py-2">
 
+    <div class="rounded-2xl overflow-hidden mb-4 shadow-sm">
+        <img src="{{ asset('images/faq-hero.jpg') }}" alt="よくある質問" class="w-full">
+    </div>
+
     <h1 class="font-bold text-gray-700 mb-3">よくある質問</h1>
     <p class="text-xs text-gray-400 mb-4">よくいただくご質問をまとめています。</p>
 
