@@ -6,7 +6,7 @@
     <title>BIMONI モニター募集</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-gradient-to-b from-pink-50 to-white min-h-screen">
+<body class="bg-[#FFF0F6] min-h-screen">
 
 <div class="max-w-sm mx-auto pb-16">
 
@@ -16,8 +16,8 @@
     <div class="px-5 pt-6">
 
         {{-- はじめ方 --}}
-        <div class="bg-pink-50 rounded-2xl p-5 mb-6">
-            <p class="text-base font-bold text-pink-600 mb-4 text-center">はじめ方</p>
+        <div class="bg-white rounded-2xl p-5 mb-6 border border-pink-200">
+            <p class="text-base font-bold text-pink-700 mb-4 text-center">はじめ方</p>
             <div class="space-y-3">
                 <div class="flex items-center gap-3">
                     <div class="w-6 h-6 rounded-full bg-pink-500 text-white text-xs font-bold flex items-center justify-center shrink-0">1</div>
