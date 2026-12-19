@@ -127,12 +127,15 @@ class ApplicationController extends Controller
             ->get()
             ->groupBy('user_id');
 
-        $applications->getCollection()->transform(function (Application $app) use ($allUserApps) {
+        $makerCancelledUserIds = $this->getMakerCancelledUserIds($userIds);
+
+        $applications->getCollection()->transform(function (Application $app) use ($allUserApps, $makerCancelledUserIds) {
             // 自分自身は除いた他案件
             $others = $allUserApps->get($app->user_id, collect())->filter(fn($o) => $o->id !== $app->id);
             $app->other_applications = $others;
             $app->unlock_at = $app->getUnlockAt($others);
             $app->is_locked = $app->isLocked($others);
+            $app->user_has_maker_cancelled = $makerCancelledUserIds->contains($app->user_id);
             return $app;
         });
 
@@ -190,13 +193,15 @@ class ApplicationController extends Controller
         // 全ユーザーIDを収集して他案件情報を一括取得
         $userIds = $applications->pluck('user_id')->unique();
         $otherApplicationsMap = $this->getOtherApplicationsMap($userIds, $campaign->id);
+        $makerCancelledUserIds = $this->getMakerCancelledUserIds($userIds);
 
         // 各応募に対して 48h 制限・他案件ステータスを付与
-        $applications->getCollection()->transform(function (Application $app) use ($otherApplicationsMap) {
+        $applications->getCollection()->transform(function (Application $app) use ($otherApplicationsMap, $makerCancelledUserIds) {
             $others = $otherApplicationsMap->get($app->user_id, collect());
             $app->other_applications = $others;
             $app->unlock_at = $app->getUnlockAt($others);
             $app->is_locked = $app->isLocked($others);
+            $app->user_has_maker_cancelled = $makerCancelledUserIds->contains($app->user_id);
             return $app;
         });
 
@@ -844,5 +849,15 @@ class ApplicationController extends Controller
             ))
             ->get()
             ->groupBy('user_id');
+    }
+
+    // ユーザーIDリストのうち、Mキャンセル（メーカー都合のキャンセル）履歴があるユーザーIDの集合
+    // 応募管理一覧で名前・フリガナを赤字にする判定に使う
+    private function getMakerCancelledUserIds(Collection $userIds): Collection
+    {
+        return Application::where('status', 'maker_cancelled')
+            ->whereIn('user_id', $userIds)
+            ->pluck('user_id')
+            ->unique();
     }
 }

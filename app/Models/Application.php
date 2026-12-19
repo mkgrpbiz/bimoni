@@ -89,13 +89,13 @@ class Application extends Model
         });
 
         static::created(function (Application $application) {
-            if ($application->status === 'completed') {
+            if (in_array($application->status, ['completed', 'maker_cancelled'])) {
                 $application->cancelConflictingDuplicateApplications();
             }
         });
 
         static::updated(function (Application $application) {
-            if ($application->wasChanged('status') && $application->status === 'completed') {
+            if ($application->wasChanged('status') && in_array($application->status, ['completed', 'maker_cancelled'])) {
                 $application->cancelConflictingDuplicateApplications();
             }
         });
@@ -103,6 +103,7 @@ class Application extends Model
 
     // 重複禁止商品として設定されている相手案件のうち、このユーザーがまだ実施完了していない
     // 応募（打診中・予約中・実施確認中など進行中のもの）を自動キャンセルする
+    // 実施完了だけでなくMキャンセル（メーカー都合のキャンセル）になった時も同様にトリガーする
     public function cancelConflictingDuplicateApplications(): void
     {
         $this->loadMissing('campaign');
@@ -118,12 +119,14 @@ class Application extends Model
             ->with('campaign:id,title')
             ->get();
 
+        $reason = $this->status === 'maker_cancelled' ? 'Mキャンセルになった' : '実施完了した';
+
         foreach ($conflicts as $conflict) {
             $conflict->lineMessageJobs()->where('status', 'pending')->update(['status' => 'canceled']);
             $conflict->changeStatus(
                 'cancelled',
                 null,
-                "重複禁止商品「{$this->campaign->title}」が実施完了したため自動キャンセル"
+                "重複禁止商品「{$this->campaign->title}」が{$reason}ため自動キャンセル"
             );
         }
     }
