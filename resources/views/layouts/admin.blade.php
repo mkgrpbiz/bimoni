@@ -23,6 +23,7 @@
             '応募・打診関連' => [
                 'applications'          => ['label' => '応募管理', 'route' => 'admin.applications.index'],
                 'proposal_reservations' => ['label' => '状況確認', 'route' => 'admin.proposal_reservations.index'],
+                'maker_cancellations'   => ['label' => 'メーカーキャンセル履歴', 'route' => 'admin.maker_cancellations.index'],
                 'manual_addition'       => ['label' => '手動追加', 'route' => 'admin.manual_addition.index'],
             ],
             'ポイント還元関連' => [

@@ -48,6 +48,7 @@ class Admin extends Authenticatable
             'approval_reflections'  => 'admin.approval_reflections.index',
             'applications'          => 'admin.applications.index',
             'proposal_reservations' => 'admin.proposal_reservations.index',
+            'maker_cancellations'   => 'admin.maker_cancellations.index',
             'manual_addition'       => 'admin.manual_addition.index',
             'reports'               => 'admin.reports.index',
             'collection_reports'    => 'admin.collection_reports.index',

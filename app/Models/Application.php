@@ -114,7 +114,7 @@ class Application extends Model
         $conflicts = static::where('user_id', $this->user_id)
             ->where('id', '!=', $this->id)
             ->whereIn('campaign_id', $prohibitedIds)
-            ->whereNotIn('status', ['cancelled', 'completed', 'reported', 'approved', 'point_granted'])
+            ->whereNotIn('status', ['cancelled', 'maker_cancelled', 'completed', 'reported', 'approved', 'point_granted'])
             ->with('campaign:id,title')
             ->get();
 
@@ -327,6 +327,7 @@ class Application extends Model
             'confirming'     => '実施確認中',
             'completed'      => '実施完了',
             'cancelled'      => 'キャンセル',
+            'maker_cancelled' => 'Mキャンセル',
             'reported',
             'approved',
             'point_granted'  => '実施完了',
@@ -346,6 +347,7 @@ class Application extends Model
             'approved',
             'point_granted'  => 'bg-teal-500 text-white',
             'cancelled'      => 'bg-gray-500 text-white',
+            'maker_cancelled' => 'bg-red-500 text-white',
             default          => 'bg-gray-500 text-white',
         };
     }

@@ -124,6 +124,10 @@
                 <dt class="text-gray-700 dark:text-gray-400">初回実施数</dt>
                 <dd class="font-medium text-gray-800 dark:text-gray-200">{{ $referralRewards->count() }} 件</dd>
             </div>
+            <div class="flex justify-between">
+                <dt class="text-gray-700 dark:text-gray-400">メーカーキャンセル数</dt>
+                <dd class="font-medium text-red-600 dark:text-red-400">{{ $applications->where('status', 'maker_cancelled')->count() }} 件</dd>
+            </div>
         </dl>
     </div>
 </div>

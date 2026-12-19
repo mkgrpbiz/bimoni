@@ -137,6 +137,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('menu:proposal_reservations')->group(function () {
             Route::get('proposal-reservations', [ApplicationController::class, 'proposalReservationIndex'])->name('proposal_reservations.index');
         });
+        Route::middleware('menu:maker_cancellations')->group(function () {
+            Route::get('maker-cancellations', [ApplicationController::class, 'makerCancellationIndex'])->name('maker_cancellations.index');
+        });
         Route::middleware('menu:manual_addition')->group(function () {
             Route::get('manual-addition', [ManualAdditionController::class, 'index'])->name('manual_addition.index');
             Route::post('manual-addition', [ManualAdditionController::class, 'store'])->name('manual_addition.store');

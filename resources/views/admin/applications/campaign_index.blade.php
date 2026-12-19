@@ -127,6 +127,10 @@ $statusTabs = [
             <span class="font-bold text-teal-600 ml-1">{{ $totalC }}件</span>
         </div>
         <div>
+            <span class="text-gray-500">Mキャンセル</span>
+            <span class="font-bold text-red-600 ml-1">{{ $summary['maker_cancelled_count'] }}件</span>
+        </div>
+        <div>
             <span class="text-gray-500">男性比</span>
             <span class="text-gray-400 text-xs ml-1">目標 {{ $targetMale !== null ? $targetMale.'%' : '-' }}</span>
             <span class="font-bold text-blue-600 ml-1">/ 完了 {{ $maleRatio !== null ? $maleRatio.'%' : '-' }}</span>
@@ -176,6 +180,7 @@ $statusTabs = [
                 'confirming'     => '実施確認中',
                 'completed'      => '実施完了',
                 'cancelled'      => 'キャンセル',
+                'maker_cancelled' => 'Mキャンセル',
             ] as $val => $label)
                 <option value="{{ $val }}" @selected(request('status') === $val)>{{ $label }}</option>
             @endforeach
@@ -377,7 +382,7 @@ $statusTabs = [
                             <button type="submit" class="bg-teal-500 text-white px-1.5 py-0.5 rounded hover:bg-teal-600 text-xs">完了</button>
                         </form>
                         @endif
-                        @if(!in_array($app->status, ['cancelled','completed','reported','approved','point_granted']))
+                        @if(!in_array($app->status, ['cancelled','maker_cancelled','completed','reported','approved','point_granted']))
                         <form method="POST" action="{{ route('admin.applications.status', $app) }}">
                             @csrf @method('PATCH')
                             <input type="hidden" name="status" value="cancelled">

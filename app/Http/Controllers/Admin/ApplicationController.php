@@ -162,11 +162,11 @@ class ApplicationController extends Controller
         // 抽選的に並べる。完了系グループは従来通り案内日時（invited_at）の新しい順のまま
         $query = $campaign->applications()->with(['user', 'course', 'statusLogs.changedBy', 'lineMessageJobs'])
             ->orderByRaw("CASE
-                WHEN status IN ('completed','reported','approved','point_granted','cancelled') THEN 2
+                WHEN status IN ('completed','reported','approved','point_granted','cancelled','maker_cancelled') THEN 2
                 WHEN status IN ('line_contacted','scheduled','confirming') THEN 0
                 ELSE 1
             END ASC")
-            ->orderByRaw("CASE WHEN status IN ('completed','reported','approved','point_granted','cancelled') THEN invited_at END DESC")
+            ->orderByRaw("CASE WHEN status IN ('completed','reported','approved','point_granted','cancelled','maker_cancelled') THEN invited_at END DESC")
             ->orderBy('lottery_order', 'asc');
 
         if ($request->filled('status')) {
@@ -249,6 +249,7 @@ class ApplicationController extends Controller
             'continuation_ok_count' => $normalCompletedApps->where('continuation_response', 'possible')->count(),
             'total_applications' => $campaign->applications()->count(),
             'pending_count'       => $campaign->applications()->where('status', 'pending')->count(),
+            'maker_cancelled_count' => $campaign->applications()->where('status', 'maker_cancelled')->count(),
             'course_stats' => $campaign->course_settings_enabled
                 ? collect([[
                     'name'   => $campaign->course_normal_name ?: '通常コース',
@@ -334,7 +335,7 @@ class ApplicationController extends Controller
     public function updateStatus(Request $request, Application $application): RedirectResponse
     {
         $request->validate([
-            'status'         => 'required|in:pending,line_contacted,scheduled,confirming,completed,reported,approved,point_granted,cancelled',
+            'status'         => 'required|in:pending,line_contacted,scheduled,confirming,completed,reported,approved,point_granted,cancelled,maker_cancelled',
             'memo'           => 'nullable|string|max:500',
             'invited_at'     => 'nullable|date',
             'invited_end_at' => 'nullable|date',
@@ -491,7 +492,8 @@ class ApplicationController extends Controller
         }
 
         // 手動キャンセル時、予約中の案内・リマインドLINEが後から送られてしまわないよう未送信ジョブを止める
-        if ($request->status === 'cancelled') {
+        // （Mキャンセルも応募管理内の扱いはキャンセルと同じ）
+        if (in_array($request->status, ['cancelled', 'maker_cancelled'])) {
             LineMessageJob::where('application_id', $application->id)
                 ->where('status', 'pending')
                 ->update(['status' => 'canceled']);
@@ -659,6 +661,31 @@ class ApplicationController extends Controller
         return view('admin.proposal_reservations.index', compact(
             'applications', 'campaigns', 'duplicateAlerts', 'overCapacityAlerts'
         ));
+    }
+
+    // メーカーキャンセル履歴（status=maker_cancelledの応募一覧。状況確認と同じ検索UIを使う）
+    public function makerCancellationIndex(Request $request): View
+    {
+        $query = Application::with(['user', 'campaign:id,title'])
+            ->where('status', 'maker_cancelled')
+            ->orderByDesc('invited_at');
+
+        if ($request->filled('campaign_id')) {
+            $query->where('campaign_id', $request->campaign_id);
+        }
+        if ($request->filled('q')) {
+            $query->whereHas('user', fn($q) =>
+                $q->where('bimoni_user_id', 'like', '%'.$request->q.'%')
+                  ->orWhere('line_display_name', 'like', '%'.$request->q.'%')
+                  ->orWhere('name', 'like', '%'.$request->q.'%')
+                  ->orWhere('name_kana', 'like', '%'.$request->q.'%')
+            );
+        }
+
+        $applications = $query->paginate(50)->withQueryString();
+        $campaigns = Campaign::orderBy('title')->get(['id', 'title']);
+
+        return view('admin.maker_cancellations.index', compact('applications', 'campaigns'));
     }
 
     // 再打診送信

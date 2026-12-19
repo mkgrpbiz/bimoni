@@ -65,6 +65,7 @@
                     'confirming'     => ['実施確認中にする', 'bg-pink-500 hover:bg-pink-600'],
                     'completed'      => ['実施完了にする',   'bg-pink-500 hover:bg-pink-600'],
                     'cancelled'      => ['キャンセルにする', 'bg-red-500 hover:bg-red-600'],
+                    'maker_cancelled' => ['Mキャンセルにする', 'bg-red-500 hover:bg-red-600'],
                 ] as $status => [$label, $color])
                     @if($application->status !== $status)
                     <button type="submit" name="status" value="{{ $status }}"
