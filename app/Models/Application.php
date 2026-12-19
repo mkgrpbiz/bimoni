@@ -23,6 +23,7 @@ class Application extends Model
         'course_id',
         'lottery_order',
         'unanswered_proposal_count',
+        'purchase_error',
     ];
 
     protected function casts(): array
@@ -47,6 +48,7 @@ class Application extends Model
             'continuation_responded_at'   => 'datetime',
             'purchase_available_times'  => 'array',
             'is_re_proposal'            => 'boolean',
+            'purchase_error'            => 'boolean',
         ];
     }
 

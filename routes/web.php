@@ -131,6 +131,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('applications/{application}/continuation-line', [ApplicationController::class, 'sendContinuationRequest'])->name('applications.continuation_line');
             Route::patch('applications/{application}/continuation', [ApplicationController::class, 'updateContinuation'])->name('applications.continuation_update');
             Route::patch('applications/{application}/course', [ApplicationController::class, 'updateCourse'])->name('applications.course_update');
+            Route::patch('applications/{application}/purchase-error', [ApplicationController::class, 'updatePurchaseError'])->name('applications.purchase_error_update');
             Route::post('applications/{application}/schedules', [ScheduleController::class, 'store'])->name('schedules.store');
             Route::patch('schedules/{schedule}/confirm', [ScheduleController::class, 'confirm'])->name('schedules.confirm');
         });

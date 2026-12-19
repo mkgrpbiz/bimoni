@@ -128,6 +128,10 @@
                 <dt class="text-gray-700 dark:text-gray-400">メーカーキャンセル数</dt>
                 <dd class="font-medium text-red-600 dark:text-red-400">{{ $applications->where('status', 'maker_cancelled')->count() }} 件</dd>
             </div>
+            <div class="flex justify-between">
+                <dt class="text-gray-700 dark:text-gray-400">購入エラー数</dt>
+                <dd class="font-medium text-red-600 dark:text-red-400">{{ $applications->where('purchase_error', true)->count() }} 件</dd>
+            </div>
         </dl>
     </div>
 </div>
@@ -357,7 +361,7 @@
 
 {{-- メーカーキャンセル履歴 --}}
 @php $makerCancellations = $applications->where('status', 'maker_cancelled'); @endphp
-<details class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+<details class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden mb-6">
     <summary class="px-5 py-3 border-b dark:border-gray-700 font-bold text-gray-700 dark:text-gray-200 cursor-pointer select-none">
         メーカーキャンセル履歴（{{ $makerCancellations->count() }}件）
     </summary>
@@ -389,6 +393,46 @@
             @empty
             <tr>
                 <td colspan="4" class="px-4 py-8 text-center text-gray-700 dark:text-gray-500">メーカーキャンセル履歴がありません</td>
+            </tr>
+            @endforelse
+        </tbody>
+    </table>
+</details>
+
+{{-- 購入エラー履歴 --}}
+@php $purchaseErrors = $applications->where('purchase_error', true); @endphp
+<details class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+    <summary class="px-5 py-3 border-b dark:border-gray-700 font-bold text-gray-700 dark:text-gray-200 cursor-pointer select-none">
+        購入エラー履歴（{{ $purchaseErrors->count() }}件）
+    </summary>
+    <table class="w-full text-sm">
+        <thead class="bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-300">
+            <tr>
+                <th class="px-4 py-3 text-left">案内日時</th>
+                <th class="px-4 py-3 text-left">案件名</th>
+                <th class="px-4 py-3 text-left">ステータス</th>
+                <th class="px-4 py-3 text-left">詳細</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y dark:divide-gray-700">
+            @forelse($purchaseErrors as $app)
+            <tr class="even:bg-gray-50 hover:bg-gray-100 dark:hover:bg-gray-750">
+                <td class="px-4 py-3 text-xs text-gray-700 dark:text-gray-400 whitespace-nowrap">
+                    {{ $app->invited_at?->format('Y/m/d H:i') ?? '-' }}
+                </td>
+                <td class="px-4 py-3 text-gray-800 dark:text-gray-200">{{ $app->campaign?->title ?? '-' }}</td>
+                <td class="px-4 py-3">
+                    <span class="text-xs px-2 py-0.5 rounded {{ $app->getStatusColor() }}">
+                        {{ $app->getStatusLabel() }}
+                    </span>
+                </td>
+                <td class="px-4 py-3">
+                    <a href="{{ route('admin.applications.show', $app) }}" class="inline-block text-xs bg-pink-500 text-white px-2.5 py-1 rounded hover:bg-pink-600">詳細</a>
+                </td>
+            </tr>
+            @empty
+            <tr>
+                <td colspan="4" class="px-4 py-8 text-center text-gray-700 dark:text-gray-500">購入エラー履歴がありません</td>
             </tr>
             @endforelse
         </tbody>

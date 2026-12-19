@@ -30,6 +30,21 @@
                 <dd class="dark:text-gray-200">{{ $application->invited_at?->format('Y/m/d H:i') ?? '-' }}</dd>
                 <dt class="text-gray-700 dark:text-gray-400">ステータス</dt>
                 <dd><span class="px-2 py-0.5 rounded text-xs {{ $application->getStatusColor() }}">{{ $application->getStatusLabel() }}</span></dd>
+                <dt class="text-gray-700 dark:text-gray-400">購入エラー</dt>
+                <dd>
+                    <form method="POST" action="{{ route('admin.applications.purchase_error_update', $application) }}" class="inline-flex items-center gap-2">
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="purchase_error" value="{{ $application->purchase_error ? 0 : 1 }}">
+                        @if($application->purchase_error)
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-red-500 text-white">⚠️ ON</span>
+                        @else
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400">OFF</span>
+                        @endif
+                        <button type="submit" class="text-xs px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-200">
+                            {{ $application->purchase_error ? 'OFFにする' : 'ONにする' }}
+                        </button>
+                    </form>
+                </dd>
                 @if($application->campaign->course_settings_enabled)
                 <dt class="text-gray-700 dark:text-gray-400">コース</dt>
                 <dd class="dark:text-gray-200">{{ $application->course->name ?? ($application->campaign->course_normal_name ?: '指定なし（通常コース）') }}</dd>

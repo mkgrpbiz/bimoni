@@ -129,6 +129,8 @@ $statusTabs = [
         <div>
             <span class="text-gray-500">Mキャンセル</span>
             <span class="font-bold text-red-600 ml-1">{{ $summary['maker_cancelled_count'] }}件</span>
+            <span class="text-gray-500 ml-3">購入エラー</span>
+            <span class="font-bold text-red-600 ml-1">{{ $summary['purchase_error_count'] }}件</span>
         </div>
         <div>
             <span class="text-gray-500">男性比</span>
@@ -270,6 +272,9 @@ $statusTabs = [
                     <span class="px-1.5 py-0.5 rounded text-xs {{ $app->getStatusColor() }}">
                         {{ $app->getStatusLabel() }}
                     </span>
+                    @if($app->purchase_error)
+                        <span title="購入エラー">⚠️</span>
+                    @endif
                 </td>
                 @if($campaign->course_settings_enabled)
                 <td class="px-3 py-2 whitespace-nowrap text-gray-700">

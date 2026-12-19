@@ -255,6 +255,7 @@ class ApplicationController extends Controller
             'total_applications' => $campaign->applications()->count(),
             'pending_count'       => $campaign->applications()->where('status', 'pending')->count(),
             'maker_cancelled_count' => $campaign->applications()->where('status', 'maker_cancelled')->count(),
+            'purchase_error_count' => $campaign->applications()->where('purchase_error', true)->count(),
             'course_stats' => $campaign->course_settings_enabled
                 ? collect([[
                     'name'   => $campaign->course_normal_name ?: '通常コース',
@@ -556,6 +557,17 @@ class ApplicationController extends Controller
         $application->update(['course_id' => $request->course_id ?: null]);
 
         return back()->with('success', 'コースを更新しました。');
+    }
+
+    public function updatePurchaseError(Request $request, Application $application): RedirectResponse
+    {
+        $request->validate([
+            'purchase_error' => 'required|boolean',
+        ]);
+
+        $application->update(['purchase_error' => $request->boolean('purchase_error')]);
+
+        return back()->with('success', $request->boolean('purchase_error') ? '購入エラーフラグをONにしました。' : '購入エラーフラグをOFFにしました。');
     }
 
     public function sendContinuationRequest(Application $application, LineMessagingService $lineService): RedirectResponse

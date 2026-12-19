@@ -195,6 +195,9 @@ $tabs = [
                     <span class="px-1.5 py-0.5 rounded text-xs {{ $app->getStatusColor() }}">
                         {{ $app->getStatusLabel() }}
                     </span>
+                    @if($app->purchase_error)
+                        <span title="購入エラー">⚠️</span>
+                    @endif
                 </td>
                 <td class="px-3 py-2 whitespace-nowrap text-gray-700">
                     @if($app->campaign?->course_settings_enabled)
