@@ -177,8 +177,8 @@ class CampaignController extends Controller
             $isSingle = ($row['course_type'] ?? '単発') === '単発';
             $isContinuationPremised = !$isSingle;
             $judgmentEnabled = $isSingle && (string) ($row['continuation_judgment_enabled'] ?? '0') === '1';
-            // 継続前提（確定、2〜4回）・単発+継続判定有（未確定、目標継続率で期待値化、2〜4回）
-            // どちらも回数・継続購入費を使う（2026-12-11: 継続前提の上限を3回から4回に拡張）
+            // 継続前提（確定、2〜6回）・単発+継続判定有（未確定、目標継続率で期待値化、2〜6回）
+            // どちらも回数・継続購入費を使う（2026-12-11: 継続前提の上限を3回から4回に拡張、2026-12-24: さらに6回に拡張）
             $usesContinuationFees = $isContinuationPremised || $judgmentEnabled;
             $count = (int) ($row['continuation_count'] ?? 0);
 
@@ -192,6 +192,8 @@ class CampaignController extends Controller
                 'continuation_fee_2'   => $usesContinuationFees ? ($row['continuation_fee_2'] ?? 0) : null,
                 'continuation_fee_3'   => ($usesContinuationFees && $count >= 3) ? ($row['continuation_fee_3'] ?? 0) : null,
                 'continuation_fee_4'   => ($usesContinuationFees && $count >= 4) ? ($row['continuation_fee_4'] ?? 0) : null,
+                'continuation_fee_5'   => ($usesContinuationFees && $count >= 5) ? ($row['continuation_fee_5'] ?? 0) : null,
+                'continuation_fee_6'   => ($usesContinuationFees && $count >= 6) ? ($row['continuation_fee_6'] ?? 0) : null,
                 // 空欄=案件共通の協力金/継続協力金を使う（0円を明示的に設定したい場合と区別するためnullのまま保持）
                 'cooperation_fee'              => filled($row['cooperation_fee'] ?? null) ? (int) $row['cooperation_fee'] : null,
                 'continuation_cooperation_fee' => filled($row['continuation_cooperation_fee'] ?? null) ? (int) $row['continuation_cooperation_fee'] : null,
@@ -415,12 +417,14 @@ class CampaignController extends Controller
             'courses.*.name'                   => 'nullable|string|max:255',
             'courses.*.initial_purchase_fee'   => 'nullable|integer|min:0',
             'courses.*.course_type'            => 'nullable|in:単発,継続前提',
-            'courses.*.continuation_count'     => 'nullable|in:2,3,4',
+            'courses.*.continuation_count'     => 'nullable|in:2,3,4,5,6',
             'courses.*.continuation_judgment_enabled' => 'nullable|boolean',
             'courses.*.continuation_rate'      => 'nullable|numeric|min:0|max:100',
             'courses.*.continuation_fee_2'     => 'nullable|integer|min:0',
             'courses.*.continuation_fee_3'     => 'nullable|integer|min:0',
             'courses.*.continuation_fee_4'     => 'nullable|integer|min:0',
+            'courses.*.continuation_fee_5'     => 'nullable|integer|min:0',
+            'courses.*.continuation_fee_6'     => 'nullable|integer|min:0',
             'courses.*.cooperation_fee'               => 'nullable|integer|min:0',
             'courses.*.continuation_cooperation_fee'  => 'nullable|integer|min:0',
             'courses.*.percentage'             => 'nullable|numeric|min:0|max:100',

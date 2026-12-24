@@ -376,6 +376,8 @@
         'continuation_fee_2'   => $c->continuation_fee_2,
         'continuation_fee_3'   => $c->continuation_fee_3,
         'continuation_fee_4'   => $c->continuation_fee_4,
+        'continuation_fee_5'   => $c->continuation_fee_5,
+        'continuation_fee_6'   => $c->continuation_fee_6,
         'cooperation_fee'              => $c->cooperation_fee,
         'continuation_cooperation_fee' => $c->continuation_cooperation_fee,
         'percentage'           => $c->percentage,
@@ -467,6 +469,8 @@
                                     <option value="2">2回前提</option>
                                     <option value="3">3回前提</option>
                                     <option value="4">4回前提</option>
+                                    <option value="5">5回前提</option>
+                                    <option value="6">6回前提</option>
                                 </select>
                             </div>
                         </template>
@@ -478,7 +482,7 @@
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-2')"></p>
                             </div>
                         </template>
-                        <template x-if="course.course_type === '継続前提' && ['3','4'].includes(String(course.continuation_count))">
+                        <template x-if="course.course_type === '継続前提' && ['3','4','5','6'].includes(String(course.continuation_count))">
                             <div class="md:col-span-2">
                                 <label class="block text-xs text-gray-500 mb-1">継続購入費3（円）</label>
                                 <input type="number" :name="`courses[${index}][continuation_fee_3]`" x-model="course.continuation_fee_3"
@@ -486,12 +490,28 @@
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-3')"></p>
                             </div>
                         </template>
-                        <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '4'">
+                        <template x-if="course.course_type === '継続前提' && ['4','5','6'].includes(String(course.continuation_count))">
                             <div class="md:col-span-2">
                                 <label class="block text-xs text-gray-500 mb-1">継続購入費4（円）</label>
                                 <input type="number" :name="`courses[${index}][continuation_fee_4]`" x-model="course.continuation_fee_4"
                                        min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-4')"></p>
+                            </div>
+                        </template>
+                        <template x-if="course.course_type === '継続前提' && ['5','6'].includes(String(course.continuation_count))">
+                            <div class="md:col-span-2">
+                                <label class="block text-xs text-gray-500 mb-1">継続購入費5（円）</label>
+                                <input type="number" :name="`courses[${index}][continuation_fee_5]`" x-model="course.continuation_fee_5"
+                                       min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
+                                <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-5')"></p>
+                            </div>
+                        </template>
+                        <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '6'">
+                            <div class="md:col-span-2">
+                                <label class="block text-xs text-gray-500 mb-1">継続購入費6（円）</label>
+                                <input type="number" :name="`courses[${index}][continuation_fee_6]`" x-model="course.continuation_fee_6"
+                                       min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
+                                <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-6')"></p>
                             </div>
                         </template>
                         {{-- 単発: 継続前提とは無関係に、実際に継続するか任意で判定・追跡したい場合に使う --}}
@@ -520,6 +540,8 @@
                                     <option value="2">2回</option>
                                     <option value="3">3回</option>
                                     <option value="4">4回</option>
+                                    <option value="5">5回</option>
+                                    <option value="6">6回</option>
                                 </select>
                             </div>
                         </template>
@@ -533,7 +555,7 @@
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-2')"></p>
                             </div>
                         </template>
-                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4'].includes(String(course.continuation_count))">
+                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4','5','6'].includes(String(course.continuation_count))">
                             <div class="md:col-span-2">
                                 <label class="block text-xs text-gray-500 mb-1">継続購入費3（円）</label>
                                 <input type="number" :name="`courses[${index}][continuation_fee_3]`" x-model="course.continuation_fee_3"
@@ -541,12 +563,28 @@
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-3')"></p>
                             </div>
                         </template>
-                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '4'">
+                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['4','5','6'].includes(String(course.continuation_count))">
                             <div class="md:col-span-2">
                                 <label class="block text-xs text-gray-500 mb-1">継続購入費4（円）</label>
                                 <input type="number" :name="`courses[${index}][continuation_fee_4]`" x-model="course.continuation_fee_4"
                                        min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
                                 <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-4')"></p>
+                            </div>
+                        </template>
+                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['5','6'].includes(String(course.continuation_count))">
+                            <div class="md:col-span-2">
+                                <label class="block text-xs text-gray-500 mb-1">継続購入費5（円）</label>
+                                <input type="number" :name="`courses[${index}][continuation_fee_5]`" x-model="course.continuation_fee_5"
+                                       min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
+                                <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-5')"></p>
+                            </div>
+                        </template>
+                        <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '6'">
+                            <div class="md:col-span-2">
+                                <label class="block text-xs text-gray-500 mb-1">継続購入費6（円）</label>
+                                <input type="number" :name="`courses[${index}][continuation_fee_6]`" x-model="course.continuation_fee_6"
+                                       min="0" oninput="calcGross()" class="w-full border rounded px-2 py-1.5 text-sm">
+                                <p class="text-xs text-gray-400 font-mono mt-0.5" x-text="'コード: ' + courseCode('継続購入費' + (index+2) + '-6')"></p>
                             </div>
                         </template>
                     </div>
@@ -582,17 +620,29 @@
                                 <template x-if="course.course_type === '継続前提'">
                                     <span class="text-gray-400">→ このコースの継続購入費2</span>
                                 </template>
-                                <template x-if="course.course_type === '継続前提' && ['3','4'].includes(String(course.continuation_count))">
+                                <template x-if="course.course_type === '継続前提' && ['3','4','5','6'].includes(String(course.continuation_count))">
                                     <span x-text="courseCode('継続購入費' + (index+2) + '-3')"></span>
                                 </template>
-                                <template x-if="course.course_type === '継続前提' && ['3','4'].includes(String(course.continuation_count))">
+                                <template x-if="course.course_type === '継続前提' && ['3','4','5','6'].includes(String(course.continuation_count))">
                                     <span class="text-gray-400">→ このコースの継続購入費3</span>
                                 </template>
-                                <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '4'">
+                                <template x-if="course.course_type === '継続前提' && ['4','5','6'].includes(String(course.continuation_count))">
                                     <span x-text="courseCode('継続購入費' + (index+2) + '-4')"></span>
                                 </template>
-                                <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '4'">
+                                <template x-if="course.course_type === '継続前提' && ['4','5','6'].includes(String(course.continuation_count))">
                                     <span class="text-gray-400">→ このコースの継続購入費4</span>
+                                </template>
+                                <template x-if="course.course_type === '継続前提' && ['5','6'].includes(String(course.continuation_count))">
+                                    <span x-text="courseCode('継続購入費' + (index+2) + '-5')"></span>
+                                </template>
+                                <template x-if="course.course_type === '継続前提' && ['5','6'].includes(String(course.continuation_count))">
+                                    <span class="text-gray-400">→ このコースの継続購入費5</span>
+                                </template>
+                                <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '6'">
+                                    <span x-text="courseCode('継続購入費' + (index+2) + '-6')"></span>
+                                </template>
+                                <template x-if="course.course_type === '継続前提' && String(course.continuation_count) === '6'">
+                                    <span class="text-gray-400">→ このコースの継続購入費6</span>
                                 </template>
                                 <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1'">
                                     <span x-text="courseCode('継続購入費' + (index+2) + '-2')"></span>
@@ -600,17 +650,29 @@
                                 <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1'">
                                     <span class="text-gray-400">→ このコースの継続購入費2</span>
                                 </template>
-                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4'].includes(String(course.continuation_count))">
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4','5','6'].includes(String(course.continuation_count))">
                                     <span x-text="courseCode('継続購入費' + (index+2) + '-3')"></span>
                                 </template>
-                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4'].includes(String(course.continuation_count))">
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['3','4','5','6'].includes(String(course.continuation_count))">
                                     <span class="text-gray-400">→ このコースの継続購入費3</span>
                                 </template>
-                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '4'">
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['4','5','6'].includes(String(course.continuation_count))">
                                     <span x-text="courseCode('継続購入費' + (index+2) + '-4')"></span>
                                 </template>
-                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '4'">
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['4','5','6'].includes(String(course.continuation_count))">
                                     <span class="text-gray-400">→ このコースの継続購入費4</span>
+                                </template>
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['5','6'].includes(String(course.continuation_count))">
+                                    <span x-text="courseCode('継続購入費' + (index+2) + '-5')"></span>
+                                </template>
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && ['5','6'].includes(String(course.continuation_count))">
+                                    <span class="text-gray-400">→ このコースの継続購入費5</span>
+                                </template>
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '6'">
+                                    <span x-text="courseCode('継続購入費' + (index+2) + '-6')"></span>
+                                </template>
+                                <template x-if="course.course_type === '単発' && String(course.continuation_judgment_enabled) === '1' && String(course.continuation_count) === '6'">
+                                    <span class="text-gray-400">→ このコースの継続購入費6</span>
                                 </template>
                             </div>
                             <p class="mt-1">下記の案件共通コード（@{{商品名}} @{{モニター協力金}} @{{解約について}} @{{モニター案内文}} @{{リンク}} @{{案内日時}}）も使えます。</p>
@@ -622,7 +684,7 @@
             </template>
             <button type="button" @click="addCourse()"
                     class="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200">+ 行追加</button>
-            <p class="text-xs text-gray-400">通常案内％+各コースの目標％の合計が100%になるようにしてください。モニターコストは「通常案内の既定コスト×通常割合」＋「各コースのコスト×目標％」の加重平均で自動計算されます（単発=初回購入費のみ、継続前提=初回購入費+継続購入費2〈3回前提以上はさらに+継続購入費3、4回前提はさらに+継続購入費4〉）。「有」にした案件は打診時にコース選択プルダウンが表示され、指定したコースの「モニター案内メッセージ」が案件共通の案内文の代わりに送信されます（モニター終了案内文は共通のまま）。継続前提は継続が確定しているコース向けで判定は不要です。単発コースで「継続判定の有無」を「有」にすると、実際に継続するかを通常コースと同じように確認・追跡でき、応募管理の継続打診ボタンが使えるようになり「目標」欄に目標継続率も表示されます。この場合の継続購入費2〜4（継続回数まで）は目標継続率を掛けた期待値としてコストに反映されます（例: 初回1,000円+継続購入費2が500円・目標継続率50%なら 1,000+500×0.5=1,250円）。各コースの「協力金」「継続協力金」は空欄なら案件共通のポイント還元/継続ポイント還元を使い、入力すればそのコースの報告のみ金額を上書きできます（モニターコストの自動計算にも反映されます）。</p>
+            <p class="text-xs text-gray-400">通常案内％+各コースの目標％の合計が100%になるようにしてください。モニターコストは「通常案内の既定コスト×通常割合」＋「各コースのコスト×目標％」の加重平均で自動計算されます（単発=初回購入費のみ、継続前提=初回購入費+継続購入費2〈3回前提以上はさらに+継続購入費3、4回前提以上はさらに+継続購入費4、5回前提以上はさらに+継続購入費5、6回前提はさらに+継続購入費6〉）。「有」にした案件は打診時にコース選択プルダウンが表示され、指定したコースの「モニター案内メッセージ」が案件共通の案内文の代わりに送信されます（モニター終了案内文は共通のまま）。継続前提は継続が確定しているコース向けで判定は不要です。単発コースで「継続判定の有無」を「有」にすると、実際に継続するかを通常コースと同じように確認・追跡でき、応募管理の継続打診ボタンが使えるようになり「目標」欄に目標継続率も表示されます。この場合の継続購入費2〜6（継続回数まで）は目標継続率を掛けた期待値としてコストに反映されます（例: 初回1,000円+継続購入費2が500円・目標継続率50%なら 1,000+500×0.5=1,250円）。各コースの「協力金」「継続協力金」は空欄なら案件共通のポイント還元/継続ポイント還元を使い、入力すればそのコースの報告のみ金額を上書きできます（モニターコストの自動計算にも反映されます）。</p>
         </div>
     </template>
 </div>
@@ -763,9 +825,13 @@ function calcMonitorCost() {
                 const fee2 = parseFloat(row.querySelector('[name$="[continuation_fee_2]"]')?.value) || 0;
                 const fee3 = parseFloat(row.querySelector('[name$="[continuation_fee_3]"]')?.value) || 0;
                 const fee4 = parseFloat(row.querySelector('[name$="[continuation_fee_4]"]')?.value) || 0;
+                const fee5 = parseFloat(row.querySelector('[name$="[continuation_fee_5]"]')?.value) || 0;
+                const fee6 = parseFloat(row.querySelector('[name$="[continuation_fee_6]"]')?.value) || 0;
                 courseCost += fee2;
                 if (count >= 3) courseCost += fee3;
                 if (count >= 4) courseCost += fee4;
+                if (count >= 5) courseCost += fee5;
+                if (count >= 6) courseCost += fee6;
             } else {
                 const judgmentEnabled = row.querySelector('[name$="[continuation_judgment_enabled]"]')?.value === '1';
                 if (judgmentEnabled) {
@@ -774,9 +840,13 @@ function calcMonitorCost() {
                     const fee2 = parseFloat(row.querySelector('[name$="[continuation_fee_2]"]')?.value) || 0;
                     const fee3 = parseFloat(row.querySelector('[name$="[continuation_fee_3]"]')?.value) || 0;
                     const fee4 = parseFloat(row.querySelector('[name$="[continuation_fee_4]"]')?.value) || 0;
+                    const fee5 = parseFloat(row.querySelector('[name$="[continuation_fee_5]"]')?.value) || 0;
+                    const fee6 = parseFloat(row.querySelector('[name$="[continuation_fee_6]"]')?.value) || 0;
                     let continuationFees = fee2;
                     if (count >= 3) continuationFees += fee3;
                     if (count >= 4) continuationFees += fee4;
+                    if (count >= 5) continuationFees += fee5;
+                    if (count >= 6) continuationFees += fee6;
                     courseCost = initialFee + continuationFees * (rate / 100);
                 }
             }
@@ -832,6 +902,7 @@ function courseSettings() {
                 name: '', initial_purchase_fee: '', course_type: '単発',
                 continuation_count: '2', continuation_judgment_enabled: '0', continuation_rate: '',
                 continuation_fee_2: '', continuation_fee_3: '', continuation_fee_4: '',
+                continuation_fee_5: '', continuation_fee_6: '',
                 cooperation_fee: '', continuation_cooperation_fee: '',
                 percentage: '', invite_message: '',
             });
