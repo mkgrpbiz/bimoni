@@ -138,8 +138,7 @@
         @forelse($rows as $row)
         @php
             $campaign = $row->campaign;
-            {{-- 翌月請求件数（next_month_billing_count）は確定が遅れているだけで漏れではないため、
-                 確定率の分子に含める（2026-12-26修正。確定粗利の漏れ経費計算と同じ考え方） --}}
+            // 翌月請求件数（next_month_billing_count）は確定が遅れているだけで漏れではないため、確定率の分子に含める（2026-12-26修正）
             $isLowConfirm = $row->is_done && $row->completed_count > 10 && ($row->confirmed_count + $row->next_month_billing_count) / $row->completed_count <= 0.7;
         @endphp
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($isLowConfirm ? 'bg-yellow-100' : ($row->is_done ? 'bg-green-50' : '')) }}" data-campaign="{{ $campaign->id }}"
