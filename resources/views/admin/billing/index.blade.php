@@ -138,7 +138,9 @@
         @forelse($rows as $row)
         @php
             $campaign = $row->campaign;
-            $isLowConfirm = $row->is_done && $row->completed_count > 10 && $row->confirmed_count / $row->completed_count <= 0.7;
+            {{-- 翌月請求件数（next_month_billing_count）は確定が遅れているだけで漏れではないため、
+                 確定率の分子に含める（2026-12-26修正。確定粗利の漏れ経費計算と同じ考え方） --}}
+            $isLowConfirm = $row->is_done && $row->completed_count > 10 && ($row->confirmed_count + $row->next_month_billing_count) / $row->completed_count <= 0.7;
         @endphp
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($isLowConfirm ? 'bg-yellow-100' : ($row->is_done ? 'bg-green-50' : '')) }}" data-campaign="{{ $campaign->id }}"
              data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
@@ -153,7 +155,7 @@
                 @if($row->is_all_denied)
                     <span class="ml-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded">全否認</span>
                 @endif
-                @if($row->is_done && $row->completed_count > 0 && $row->confirmed_count / $row->completed_count <= 0.7)
+                @if($row->is_done && $row->completed_count > 0 && ($row->confirmed_count + $row->next_month_billing_count) / $row->completed_count <= 0.7)
                     <span class="ml-1 text-xs text-red-600 font-bold">（⚠️確定率70%以下）</span>
                 @endif
             </p>
@@ -328,7 +330,8 @@ function setDoneState(block, isDone) {
     const isAllDenied = block.querySelector('[data-denied]')?.dataset.denied === '1';
     const completed = parseInt(block.dataset.completed) || 0;
     const confirmedCount = parseInt(block.querySelector('.billing-confirmed-count').value) || 0;
-    const isLowConfirm = isDone && !isAllDenied && completed > 10 && confirmedCount / completed <= 0.7;
+    const nextMonthCount = parseInt(block.querySelector('.billing-next-month-count').value) || 0;
+    const isLowConfirm = isDone && !isAllDenied && completed > 10 && (confirmedCount + nextMonthCount) / completed <= 0.7;
 
     block.classList.toggle('bg-yellow-100', isLowConfirm);
     block.classList.toggle('bg-green-50', isDone && !isAllDenied && !isLowConfirm);

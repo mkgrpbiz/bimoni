@@ -230,7 +230,8 @@ class BillingController extends Controller
         if ($mode === 'monthly') {
             $doneRows = $rows->where('is_done', true);
             $doneCompletedSum      = $doneRows->sum('completed_count') + $doneRows->sum('carry_in_count');
-            $doneConfirmedCountSum = $doneRows->sum('confirmed_count');
+            // 翌月請求件数は確定が遅れているだけで漏れではないため確定率の分子に含める（2026-12-26修正）
+            $doneConfirmedCountSum = $doneRows->sum('confirmed_count') + $doneRows->sum('next_month_billing_count');
 
             $confirmedCountRate = $doneCompletedSum > 0 ? (int) round($doneConfirmedCountSum / $doneCompletedSum * 100) : null;
         } else {
@@ -444,7 +445,8 @@ class BillingController extends Controller
                     ->count();
 
                 $doneCompleted      += $completedCount + $carryInCount;
-                $doneConfirmedCount += $confirmedCount;
+                // 翌月請求件数は確定が遅れているだけで漏れではないため確定率の分子に含める（2026-12-26修正）
+                $doneConfirmedCount += $confirmedCount + $nextMonthBillingCount;
 
                 $isDenied = $isAllDenied || $isReferralDenied;
                 $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
