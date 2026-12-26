@@ -171,8 +171,11 @@ class BillingController extends Controller
             // 確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
             // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
             // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
+            // 「翌月請求件数」として翌月に繰り越す分は、確定が遅れているだけで漏れたわけではないため、
+            // 漏れ経費の計算対象（diffForProfit）から除外する（2026-12-26修正。以前はここも漏れ扱いになっており、
+            // 繰越件数が多い案件ほど確定粗利が不当に大きくマイナスになるバグがあった）
             $isDenied = $isAllDenied || $isReferralDenied;
-            $diffForProfit = max(0, $completedCount - $confirmedCount);
+            $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
             $monitorCost   = $campaign->calculatedMonitorCost();
             $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
             $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
@@ -413,6 +416,7 @@ class BillingController extends Controller
             $confirmedCount = $record->confirmed_count ?? 0;
             $isDone         = (bool) ($record->is_done ?? false);
             $expense        = $record->expense ?? 0;
+            $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
 
             $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
             $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
@@ -443,7 +447,7 @@ class BillingController extends Controller
                 $doneConfirmedCount += $confirmedCount;
 
                 $isDenied = $isAllDenied || $isReferralDenied;
-                $diffForProfit = max(0, $completedCount - $confirmedCount);
+                $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
                 $monitorCost   = $campaign->calculatedMonitorCost();
                 $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
                 $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
