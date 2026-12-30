@@ -84,6 +84,36 @@ class Campaign extends Model
     // 実際にあった「通常％+各コース％の合計が100%になっていない」ケース（合計65%・合計0%の案件が実在した）でも
     // 旧ロジック（単純加算）の結果と完全に一致する。差額方式ではなく単純に(cost+coop)を%で加重する実装だと、
     // ％合計が100%からズレている既存案件だけ次回保存時にモニターコスト・粗利が意図せず変わってしまうため注意
+    // 成果反映管理・売上請求管理での件数集計単位。コースごとに案件単価（campaign_unit_price）が
+    // 設定されている場合のみ、その単価が通常コースと異なるコストとして扱えるよう案件名（コース名）で
+    // 件数を分けて管理できるようにする（2026-12-30追加）。案件単価が空欄のコースは通常コースの単価を
+    // 使うため分けず、通常コース分（course_idがnull、または単価未設定コースの応募）にまとめる。
+    // 1件目は必ず通常コース分（course=null）で、単価override持ちのコースが無ければこれ1件のみ返す
+    public function billingUnits(): \Illuminate\Support\Collection
+    {
+        $splitCourses = $this->course_settings_enabled
+            ? $this->courses->filter(fn ($c) => $c->campaign_unit_price !== null)
+            : collect();
+
+        $units = collect([(object) [
+            'course_id'    => null,
+            'course'       => null,
+            'label_suffix' => null,
+            'unit_price'   => $this->campaign_unit_price ?? 0,
+        ]]);
+
+        foreach ($splitCourses as $course) {
+            $units->push((object) [
+                'course_id'    => $course->id,
+                'course'       => $course,
+                'label_suffix' => $course->name,
+                'unit_price'   => $course->campaign_unit_price,
+            ]);
+        }
+
+        return $units;
+    }
+
     public function calculatedMonitorCost(): float
     {
         $referral = $this->referral_fee ?? 0;

@@ -197,6 +197,9 @@ class CampaignController extends Controller
                 // 空欄=案件共通の協力金/継続協力金を使う（0円を明示的に設定したい場合と区別するためnullのまま保持）
                 'cooperation_fee'              => filled($row['cooperation_fee'] ?? null) ? (int) $row['cooperation_fee'] : null,
                 'continuation_cooperation_fee' => filled($row['continuation_cooperation_fee'] ?? null) ? (int) $row['continuation_cooperation_fee'] : null,
+                // 空欄=通常コースの案件単価を使う（成果反映管理・売上請求管理での件数分けはこの値が
+                // 入っているコースのみ対象。nullのまま保持し、0円との区別を可能にする）
+                'campaign_unit_price'  => filled($row['campaign_unit_price'] ?? null) ? (int) $row['campaign_unit_price'] : null,
                 'percentage'           => $row['percentage'] ?? 0,
                 'invite_message'       => $row['invite_message'] ?? null,
                 'sort_order'           => $i,
@@ -427,6 +430,7 @@ class CampaignController extends Controller
             'courses.*.continuation_fee_6'     => 'nullable|integer|min:0',
             'courses.*.cooperation_fee'               => 'nullable|integer|min:0',
             'courses.*.continuation_cooperation_fee'  => 'nullable|integer|min:0',
+            'courses.*.campaign_unit_price'            => 'nullable|integer|min:0',
             'courses.*.percentage'             => 'nullable|numeric|min:0|max:100',
             'courses.*.invite_message'         => 'nullable|string',
             'collection_requirement'    => 'nullable|in:回収必須,回収不要',

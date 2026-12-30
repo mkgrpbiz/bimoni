@@ -142,12 +142,17 @@
             $isLowConfirm = $row->is_done && $row->completed_count > 10 && ($row->confirmed_count + $row->next_month_billing_count) / $row->completed_count <= 0.7;
         @endphp
         <div class="p-4 {{ $row->is_all_denied ? 'bg-red-50' : ($isLowConfirm ? 'bg-yellow-100' : ($row->is_done ? 'bg-green-50' : '')) }}" data-campaign="{{ $campaign->id }}"
-             data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
+             data-course="{{ $row->course_id ?? '' }}"
+             data-unit-price="{{ (int) $row->unit_price }}"
              data-done="{{ $row->is_done ? '1' : '0' }}"
              data-completed="{{ $row->completed_count }}">
             {{-- 上段 --}}
             <p class="font-medium text-gray-800 text-sm mb-2">
-                {{ $campaign->title }}
+                @if($row->is_base)
+                    {{ $campaign->title }}
+                @else
+                    <span class="text-gray-600">└ {{ $campaign->title }}（{{ $row->label_suffix }}）</span>
+                @endif
                 @if($row->past_expense_month)
                     <span class="ml-1 text-xs text-gray-400">（過去経費：{{ $row->past_expense_month }}月{{ number_format($row->past_expense_amount) }}円）</span>
                 @endif
@@ -169,7 +174,7 @@
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">単価</p>
-                    <p class="text-gray-700">¥{{ number_format($campaign->campaign_unit_price ?? 0) }}</p>
+                    <p class="text-gray-700">¥{{ number_format($row->unit_price) }}</p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-400">経費</p>
@@ -244,12 +249,14 @@
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0">
+                    @if($row->is_base)
                     <button onclick="toggleDenied({{ $campaign->id }}, {{ $row->perf_year }}, {{ $row->perf_month }}, this)"
                             data-denied="{{ $row->is_all_denied ? '1' : '0' }}"
                             title="成果反映管理（{{ $row->perf_year }}年{{ $row->perf_month }}月分）と連動します"
                             class="text-xs {{ $row->is_all_denied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
                         {{ $row->is_all_denied ? '全否認中' : '全否認' }}
                     </button>
+                    @endif
                     <button onclick="toggleDone({{ $campaign->id }}, this)"
                             class="billing-done-btn text-xs {{ $row->is_done ? 'bg-gray-500 text-white' : 'bg-pink-500 text-white' }} px-3 py-1 rounded hover:opacity-80">
                         {{ $row->is_done ? '編集' : '完了' }}
@@ -369,13 +376,14 @@ async function toggleDone(campaignId, btn) {
     const nextMonthBillingCount = block.querySelector('.billing-next-month-count').value;
     const expense = block.querySelector('.billing-expense').value;
     const note = block.querySelector('.billing-note').value;
+    const courseId = block.dataset.course || null;
 
     btn.disabled = true;
 
     const res = await fetch(`/admin/billing/${campaignId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, next_month_billing_count: nextMonthBillingCount, expense, note, is_done: newDone }),
+        body: JSON.stringify({ year, month, confirmed_count: confirmedCount, next_month_billing_count: nextMonthBillingCount, expense, note, is_done: newDone, course_id: courseId }),
     });
 
     if (res.ok) {

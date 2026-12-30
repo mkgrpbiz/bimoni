@@ -88,22 +88,18 @@
             $totalReflected = 0;
             @endphp
 
-            @foreach($campaigns as $campaign)
+            @foreach($displayRows as $row)
             @php
-            $ref     = $reflections->get($campaign->id);
-            $appStat = $applicationStats->get($campaign->id);
-            $completedCount = $appStat?->completed_count ?? 0;
-            $approvedCount  = $appStat?->approved_count ?? 0;
-            $reflectCount   = $ref?->reflection_count ?? 0;
-            $isAllDenied    = $allDeniedCampaignIds->contains($campaign->id);
-            $isReferralDenied = $referralDeniedCampaignIds->contains($campaign->id);
+            $campaign = $row->campaign;
+            $completedCount = $row->completed_count;
+            $approvedCount  = $row->approved_count;
+            $reflectCount   = $row->reflect_count;
+            $isAllDenied    = $row->is_all_denied;
+            $isReferralDenied = $row->is_referral_denied;
             $isClosingPassed  = $closingPassedCampaignIds->contains($campaign->id);
-            $sales          = $reflectCount * ($campaign->campaign_unit_price ?? 0);
-            $gross          = $reflectCount * ($campaign->gross_profit ?? 0);
-            $isLowReflect   = $completedCount > 10 && $reflectCount / $completedCount <= 0.7;
-            @endphp
-            @if($completedCount >= 1 || $ref)
-            @php
+            $sales          = $row->sales;
+            $gross          = $row->gross;
+            $isLowReflect   = $row->is_low_reflect;
             $totalSales     += $sales;
             $totalGross     += $gross;
             $totalCompleted += $completedCount;
@@ -112,12 +108,21 @@
             @endphp
             <tr class="{{ $isAllDenied ? 'bg-red-50 hover:bg-red-100' : ($isLowReflect ? 'bg-yellow-100 hover:bg-yellow-200' : 'even:bg-gray-50 hover:bg-gray-100') }} {{ $campaign->is_visible ? '' : 'opacity-50' }}"
                 data-campaign="{{ $campaign->id }}"
-                data-unit-price="{{ (int)($campaign->campaign_unit_price ?? 0) }}"
-                data-gross-profit="{{ (int)($campaign->gross_profit ?? 0) }}"
+                data-course="{{ $row->course_id ?? '' }}"
+                data-unit-price="{{ (int) $row->unit_price }}"
+                data-gross-profit="{{ (int) $row->gross_profit_unit }}"
                 data-completed="{{ $completedCount }}">
-                <td class="px-2 py-3 text-center text-gray-400 drag-handle cursor-grab select-none text-base">≡</td>
+                <td class="px-2 py-3 text-center text-gray-400 select-none text-base">
+                    @if($row->is_base)
+                        <span class="drag-handle cursor-grab">≡</span>
+                    @endif
+                </td>
                 <td class="px-4 py-3">
-                    <span class="font-medium text-gray-800">{{ $campaign->title }}</span>
+                    @if($row->is_base)
+                        <span class="font-medium text-gray-800">{{ $campaign->title }}</span>
+                    @else
+                        <span class="font-medium text-gray-600">└ {{ $campaign->title }}（{{ $row->label_suffix }}）</span>
+                    @endif
                     @if(!$campaign->is_visible)
                         <span class="ml-1 text-xs text-gray-700">（非表示）</span>
                     @endif
@@ -138,6 +143,7 @@
                                class="reflection-input border rounded px-2 py-1 text-center text-sm w-20"
                                value="{{ $reflectCount }}"
                                data-campaign="{{ $campaign->id }}"
+                               data-course="{{ $row->course_id ?? '' }}"
                                data-year="{{ $year }}"
                                data-month="{{ $month }}">
                         <button onclick="saveReflection({{ $campaign->id }}, this)"
@@ -149,25 +155,36 @@
                 <td class="px-3 py-3 text-right font-medium cell-sales">¥{{ number_format($sales) }}</td>
                 <td class="px-3 py-3 text-right font-medium cell-gross {{ $gross < 0 ? 'text-red-600' : 'text-green-700' }}">¥{{ number_format($gross) }}</td>
                 <td class="px-3 py-3 text-center">
-                    <button onclick="openDeniedModal({{ $campaign->id }}, {{ $year }}, {{ $month }}, {{ $isAllDenied ? 'true' : 'false' }}, '{{ addslashes($campaign->title) }}')"
-                            class="text-xs {{ $isAllDenied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
-                        {{ $isAllDenied ? '全否認中' : '全否認' }}
-                    </button>
+                    @if($row->is_base)
+                        <button onclick="openDeniedModal({{ $campaign->id }}, {{ $year }}, {{ $month }}, {{ $isAllDenied ? 'true' : 'false' }}, '{{ addslashes($campaign->title) }}')"
+                                class="text-xs {{ $isAllDenied ? 'bg-red-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
+                            {{ $isAllDenied ? '全否認中' : '全否認' }}
+                        </button>
+                    @else
+                        <span class="text-gray-300">－</span>
+                    @endif
                 </td>
                 <td class="px-3 py-3 text-center">
-                    <button onclick="openReferralDeniedModal({{ $campaign->id }}, {{ $year }}, {{ $month }}, {{ $isReferralDenied ? 'true' : 'false' }}, '{{ addslashes($campaign->title) }}')"
-                            class="text-xs {{ $isReferralDenied ? 'bg-orange-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
-                        {{ $isReferralDenied ? '紹介全否認中' : '紹介全否認' }}
-                    </button>
+                    @if($row->is_base)
+                        <button onclick="openReferralDeniedModal({{ $campaign->id }}, {{ $year }}, {{ $month }}, {{ $isReferralDenied ? 'true' : 'false' }}, '{{ addslashes($campaign->title) }}')"
+                                class="text-xs {{ $isReferralDenied ? 'bg-orange-500 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
+                            {{ $isReferralDenied ? '紹介全否認中' : '紹介全否認' }}
+                        </button>
+                    @else
+                        <span class="text-gray-300">－</span>
+                    @endif
                 </td>
                 <td class="px-3 py-3 text-center">
-                    <button onclick="toggleVisible({{ $campaign->id }}, {{ $campaign->is_visible ? 'true' : 'false' }}, this)"
-                            class="text-xs {{ $campaign->is_visible ? 'bg-green-600 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
-                        {{ $campaign->is_visible ? '表示中' : '非表示' }}
-                    </button>
+                    @if($row->is_base)
+                        <button onclick="toggleVisible({{ $campaign->id }}, {{ $campaign->is_visible ? 'true' : 'false' }}, this)"
+                                class="text-xs {{ $campaign->is_visible ? 'bg-green-600 text-white' : 'bg-gray-500 text-white' }} px-2 py-1 rounded hover:opacity-80">
+                            {{ $campaign->is_visible ? '表示中' : '非表示' }}
+                        </button>
+                    @else
+                        <span class="text-gray-300">－</span>
+                    @endif
                 </td>
             </tr>
-            @endif
             @endforeach
         </tbody>
         <tfoot>
@@ -264,6 +281,7 @@ async function saveReflection(campaignId, btn) {
     const count = parseInt(input.value);
     const year  = input.dataset.year;
     const month = input.dataset.month;
+    const courseId = input.dataset.course || null;
 
     btn.disabled = true;
     btn.textContent = '…';
@@ -274,7 +292,7 @@ async function saveReflection(campaignId, btn) {
             'Content-Type': 'application/json',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
         },
-        body: JSON.stringify({ year, month, reflection_count: count }),
+        body: JSON.stringify({ year, month, reflection_count: count, course_id: courseId }),
     });
 
     if (res.ok) {
@@ -366,8 +384,12 @@ function toggleVisible(campaignId, current, btn) {
 }
 
 async function saveSortOrder(btn) {
+    // コース分割の明細行（.drag-handleが無い行）は並び順の対象外。重複IDでの
+    // 並び替え事故を避けるため、通常コース分の行だけをユニークに拾う
     const rows = document.querySelectorAll('#campaign-tbody tr[data-campaign]');
-    const ids  = Array.from(rows).map(r => parseInt(r.dataset.campaign));
+    const ids  = Array.from(rows)
+        .filter(r => r.querySelector('.drag-handle'))
+        .map(r => parseInt(r.dataset.campaign));
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = '保存中…';

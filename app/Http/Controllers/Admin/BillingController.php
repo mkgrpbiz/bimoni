@@ -27,6 +27,53 @@ class BillingController extends Controller
         abort_unless(Auth::guard('web')->user()?->canAccessMenu('billing'), 403);
     }
 
+    // コース指定設定で案件単価が異なるコース（billingUnits()の分割ユニット）1件分のモニターコスト・粗利。
+    // 通常コース分（$unit->course===null）は従来通り案件全体の加重平均（calculatedMonitorCost()/gross_profit）
+    // をそのまま使う（分割が無い案件の挙動を一切変えないため）。分割コースは単価・協力金が独立しているため
+    // そのコース単体のコスト（CampaignCourse::cost()+協力金+紹介単価）・粗利（grossProfit()）を使う
+    private function unitMonitorCost(Campaign $campaign, object $unit): float
+    {
+        if ($unit->course === null) {
+            return $campaign->calculatedMonitorCost();
+        }
+
+        $coop = $unit->course->cooperation_fee ?? ($campaign->cooperation_fee ?? 0);
+
+        return $unit->course->cost() + $coop + ($campaign->referral_fee ?? 0);
+    }
+
+    private function unitGrossProfit(Campaign $campaign, object $unit): float
+    {
+        return $unit->course === null ? ($campaign->gross_profit ?? 0) : $unit->course->grossProfit();
+    }
+
+    // 実施完了数（Application.completed_at基準）をユニット単位（通常コース分 or 特定の分割コース分）で数える。
+    // 通常コース分は「course_idがnull、または単価override付きの分割コースに属さない」応募をまとめて数える
+    private function unitCompletedCount(Campaign $campaign, object $unit, \Illuminate\Support\Collection $splitCourseIds, $start, $end = null): int
+    {
+        $query = Application::where('campaign_id', $campaign->id)
+            ->whereIn('status', self::COMPLETED_STATUSES);
+
+        if ($end !== null) {
+            $query->whereBetween('completed_at', [$start, $end]);
+        } else {
+            $query->where('completed_at', '>=', $start);
+        }
+
+        if ($unit->course_id === null) {
+            $query->where(function ($q) use ($splitCourseIds) {
+                $q->whereNull('course_id');
+                if ($splitCourseIds->isNotEmpty()) {
+                    $q->orWhereNotIn('course_id', $splitCourseIds);
+                }
+            });
+        } else {
+            $query->where('course_id', $unit->course_id);
+        }
+
+        return $query->count();
+    }
+
     public function index(Request $request)
     {
         $this->ensureBillingAccess();
@@ -45,10 +92,12 @@ class BillingController extends Controller
         $invoiceMultiplier = $invoiceEnabled ? 1 : 0.98;
 
         // 確定件数・経費・備考・全否認は常に「この支払い月（year/month。累計モードは未指定なら現在月）」
-        // の1レコードだけを編集対象にする。累計モードで変わるのは承認件数・暫定売上（全期間合算）のみ
+        // の1レコードだけを編集対象にする。累計モードで変わるのは承認件数・暫定売上（全期間合算）のみ。
+        // コース指定設定で案件単価が異なるコースがある場合、campaign_id+course_id単位で複数レコードを
+        // 持てるため、ここではcampaign_idだけでkeyByせず、ループ内で都度course_idも含めて絞り込む
         $billingRecords = CampaignBillingRecord::where('payment_year', $year)
             ->where('payment_month', $month)
-            ->get()->keyBy('campaign_id');
+            ->get();
 
         if ($mode === 'monthly') {
             $carryIn  = BillingCarryover::incomingFor($year, $month);
@@ -64,7 +113,7 @@ class BillingController extends Controller
                     ->subMonthsNoOverflow($offsetVal);
                 $minPerfByOffset[$offsetVal] = $minPerf;
                 $reflectionsCumulativeByOffset[$offsetVal] = CampaignApprovalReflection::selectRaw(
-                        'campaign_id, SUM(reflection_count) as reflection_count'
+                        'campaign_id, course_id, SUM(reflection_count) as reflection_count'
                     )
                     ->where(function ($q) use ($minPerf) {
                         $q->where('period_year', '>', $minPerf->year)
@@ -72,8 +121,8 @@ class BillingController extends Controller
                                 $q2->where('period_year', $minPerf->year)->where('period_month', '>=', $minPerf->month);
                             });
                     })
-                    ->groupBy('campaign_id')
-                    ->get()->keyBy('campaign_id');
+                    ->groupBy('campaign_id', 'course_id')
+                    ->get();
             }
 
             $carryIn  = 0;
@@ -93,119 +142,133 @@ class BillingController extends Controller
             // 承認反映管理と連動: この支払い月に対応する実績月の「反映数」「全否認」をそのまま使う
             // （Applicationテーブルを直接数えるとスタッフが承認反映側で手動調整・全否認にした結果と
             // ズレるため、必ずCampaignApprovalReflection経由で参照する）。全否認フラグは累計モードでも
-            // この1ヶ月分のまま（全否認ボタンが対象とする期間と常に一致させるため）
+            // この1ヶ月分のまま（全否認ボタンが対象とする期間と常に一致させるため）。全否認・紹介全否認は
+            // 案件全体の実績フラグなのでcourse_id=nullの行にのみ立つ（コース分割時も共通して適用）
             $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
-            $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
-                ->where('period_year', $perf->year)
-                ->where('period_month', $perf->month)
-                ->first();
-            $isAllDenied      = (bool) ($reflection->is_all_denied ?? false);
-            $isReferralDenied = (bool) ($reflection->referral_all_denied ?? false);
             $perfYear  = $perf->year;
             $perfMonth = $perf->month;
 
-            // 実施完了数（Application.completed_at基準）は締め日（closing_date）を考慮した実績月の
-            // 範囲で数える必要があるため、成果反映管理（ApprovalReflectionController）と同じ
-            // Campaign::closingWindow()を使う（単純な暦月集計だと20日/25日締めの案件がズレる）
             if ($mode === 'monthly') {
-                $approvedCount  = $reflection->reflection_count ?? 0;
-                [$windowStart, $windowEnd] = $campaign->closingWindow($perfYear, $perfMonth);
-                $completedCount = Application::where('campaign_id', $campaign->id)
-                    ->whereIn('status', self::COMPLETED_STATUSES)
-                    ->whereBetween('completed_at', [$windowStart, $windowEnd])
-                    ->count();
+                $reflectionRowsForCampaign = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+                    ->where('period_year', $perfYear)->where('period_month', $perfMonth)->get();
             } else {
-                $approvedCount  = $reflectionsCumulativeByOffset[$offset]->get($campaign->id)->reflection_count ?? 0;
-                $minPerf = $minPerfByOffset[$offset];
-                [$cumulativeStart] = $campaign->closingWindow($minPerf->year, $minPerf->month);
-                $completedCount = Application::where('campaign_id', $campaign->id)
-                    ->whereIn('status', self::COMPLETED_STATUSES)
-                    ->where('completed_at', '>=', $cumulativeStart)
-                    ->count();
+                $reflectionRowsForCampaign = $reflectionsCumulativeByOffset[$offset]->where('campaign_id', $campaign->id);
             }
+            $baseReflection = $reflectionRowsForCampaign->first(fn ($r) => $r->course_id === null);
+            $isAllDenied      = (bool) ($baseReflection->is_all_denied ?? false);
+            $isReferralDenied = (bool) ($baseReflection->referral_all_denied ?? false);
 
-            $record = $billingRecords->get($campaign->id);
-            $confirmedCount = $record->confirmed_count ?? 0;
-            $expense        = $record->expense ?? 0;
-            $note           = $record->note ?? '';
-            $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
-            $isDone         = (bool) ($record->is_done ?? false);
+            $campaignBillingRows = $billingRecords->where('campaign_id', $campaign->id);
 
-            // 前月持越: 承認タイミングの都合で前月に「翌月請求件数」として退避された分を、
-            // この月の暫定売上にそのまま合算する（スプレッド管理からの移行に合わせるため）
             $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
-            $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+            $prevBillingRows = CampaignBillingRecord::where('campaign_id', $campaign->id)
                 ->where('payment_year', $prev->year)
                 ->where('payment_month', $prev->month)
-                ->first();
-            $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
+                ->get();
 
-            if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
+            $units = $campaign->billingUnits();
+            $splitCourseIds = $units->pluck('course_id')->filter()->values();
 
-            // 直近で経費を入力した過去の月（現在表示中の月より前）を案件名の横に参考表示する
-            $pastExpenseRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
-                ->where('expense', '>', 0)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('payment_year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('payment_year', $year)->where('payment_month', '<', $month);
-                        });
-                })
-                ->orderByDesc('payment_year')->orderByDesc('payment_month')
-                ->first();
+            foreach ($units as $unit) {
+                $record = $campaignBillingRows->first(fn ($r) => $r->course_id === $unit->course_id);
+                $confirmedCount = $record->confirmed_count ?? 0;
+                $expense        = $record->expense ?? 0;
+                $note           = $record->note ?? '';
+                $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
+                $isDone         = (bool) ($record->is_done ?? false);
 
-            $unitPrice = $campaign->campaign_unit_price ?? 0;
-            // 暫定売上は全否認でも0にしない（承認反映管理と違い、このページでは参考値としてそのまま出す）。
-            // インボイス控除は確定売上にのみ適用する（暫定はあくまで参考値のため控除前の金額のまま）。
-            // 確定売上は全否認なら0になる
-            $provisional = (int) round(($approvedCount + $carryInCount) * $unitPrice);
-            $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
+                $approvedCount = $reflectionRowsForCampaign->first(fn ($r) => $r->course_id === $unit->course_id)?->reflection_count ?? 0;
 
-            // 確定粗利＝確定件数分の粗利（campaign.gross_profit=単価-モニターコスト） から
-            // 漏れ経費・全否認コストと、この月に入力された経費（expense）を差し引いたもの。
-            // ダッシュボードの漏れ経費・全否認ロジック（DashboardSummaryService::monthlyMetrics()）
-            // と考え方は同じだが、ダッシュボードは成果反映数（approvedCount）基準の見積りなのに
-            // 対し、ここは「確定（billing確定）」の粗利なので、漏れの基準は成果反映数ではなく
-            // 実際に請求対象になった確定件数（confirmedCount）との差分を使う
-            // （＝完了したのに確定件数に入らなかった分が漏れ）。
-            // 確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
-            // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
-            // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
-            // 「翌月請求件数」として翌月に繰り越す分は、確定が遅れているだけで漏れたわけではないため、
-            // 漏れ経費の計算対象（diffForProfit）から除外する（2026-12-26修正。以前はここも漏れ扱いになっており、
-            // 繰越件数が多い案件ほど確定粗利が不当に大きくマイナスになるバグがあった）
-            $isDenied = $isAllDenied || $isReferralDenied;
-            $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
-            $monitorCost   = $campaign->calculatedMonitorCost();
-            $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
-            $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
-            $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
-            $grossProfitRow = $isDone ? $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense : 0;
+                // 実施完了数（Application.completed_at基準）は締め日（closing_date）を考慮した実績月の
+                // 範囲で数える必要があるため、成果反映管理（ApprovalReflectionController）と同じ
+                // Campaign::closingWindow()を使う（単純な暦月集計だと20日/25日締めの案件がズレる）
+                if ($mode === 'monthly') {
+                    [$windowStart, $windowEnd] = $campaign->closingWindow($perfYear, $perfMonth);
+                    $completedCount = $this->unitCompletedCount($campaign, $unit, $splitCourseIds, $windowStart, $windowEnd);
+                } else {
+                    $minPerf = $minPerfByOffset[$offset];
+                    [$cumulativeStart] = $campaign->closingWindow($minPerf->year, $minPerf->month);
+                    $completedCount = $this->unitCompletedCount($campaign, $unit, $splitCourseIds, $cumulativeStart);
+                }
 
-            $provisionalSales += $provisional;
-            $confirmedSales   += $confirmed;
-            $totalExpense     += $expense;
-            $totalConfirmedGrossProfit += $grossProfitRow;
+                // 前月持越: 承認タイミングの都合で前月に「翌月請求件数」として退避された分を、
+                // この月の暫定売上にそのまま合算する（スプレッド管理からの移行に合わせるため）
+                $carryInRecord = $prevBillingRows->first(fn ($r) => $r->course_id === $unit->course_id);
+                $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
 
-            $rows->push((object)[
-                'campaign'        => $campaign,
-                'completed_count' => $completedCount,
-                'approved_count'  => $approvedCount,
-                'provisional'     => $provisional,
-                'confirmed_count' => $confirmedCount,
-                'confirmed'       => $confirmed,
-                'gross_profit'    => $grossProfitRow,
-                'expense'         => $expense,
-                'note'            => $note,
-                'is_all_denied'   => $isAllDenied,
-                'perf_year'       => $perfYear,
-                'perf_month'      => $perfMonth,
-                'past_expense_month'  => $pastExpenseRecord->payment_month ?? null,
-                'past_expense_amount' => $pastExpenseRecord->expense ?? null,
-                'carry_in_count'  => $carryInCount,
-                'next_month_billing_count' => $nextMonthBillingCount,
-                'is_done'         => $isDone,
-            ]);
+                if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
+
+                // 直近で経費を入力した過去の月（現在表示中の月より前）を案件名の横に参考表示する
+                $pastExpenseRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+                    ->where('course_id', $unit->course_id)
+                    ->where('expense', '>', 0)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('payment_year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('payment_year', $year)->where('payment_month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('payment_year')->orderByDesc('payment_month')
+                    ->first();
+
+                $unitPrice = $unit->unit_price;
+                // 暫定売上は全否認でも0にしない（承認反映管理と違い、このページでは参考値としてそのまま出す）。
+                // インボイス控除は確定売上にのみ適用する（暫定はあくまで参考値のため控除前の金額のまま）。
+                // 確定売上は全否認なら0になる
+                $provisional = (int) round(($approvedCount + $carryInCount) * $unitPrice);
+                $confirmed   = $isAllDenied ? 0 : (int) round($confirmedCount * $unitPrice * $invoiceMultiplier);
+
+                // 確定粗利＝確定件数分の粗利（通常コース分=campaign.gross_profit、分割コース分=
+                // CampaignCourse::grossProfit()）から漏れ経費・全否認コストと、この月に入力された
+                // 経費（expense）を差し引いたもの。
+                // ダッシュボードの漏れ経費・全否認ロジック（DashboardSummaryService::monthlyMetrics()）
+                // と考え方は同じだが、ダッシュボードは成果反映数（approvedCount）基準の見積りなのに
+                // 対し、ここは「確定（billing確定）」の粗利なので、漏れの基準は成果反映数ではなく
+                // 実際に請求対象になった確定件数（confirmedCount）との差分を使う
+                // （＝完了したのに確定件数に入らなかった分が漏れ）。
+                // 確定済み（is_done）の案件のみ計算する（確定率と同じ方針）。
+                // 確定件数分の粗利自体も、全否認なら確定売上同様0にする（紹介全否認は確定売上を
+                // 0にしないのと揃え、粗利本体はそのままにする。diff分の漏れ経費・全否認コストのみ対象）
+                // 「翌月請求件数」として翌月に繰り越す分は、確定が遅れているだけで漏れたわけではないため、
+                // 漏れ経費の計算対象（diffForProfit）から除外する（2026-12-26修正。以前はここも漏れ扱いになっており、
+                // 繰越件数が多い案件ほど確定粗利が不当に大きくマイナスになるバグがあった）
+                $isDenied = $isAllDenied || $isReferralDenied;
+                $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
+                $monitorCost   = $this->unitMonitorCost($campaign, $unit);
+                $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
+                $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
+                $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * $this->unitGrossProfit($campaign, $unit));
+                $grossProfitRow = $isDone ? $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense : 0;
+
+                $provisionalSales += $provisional;
+                $confirmedSales   += $confirmed;
+                $totalExpense     += $expense;
+                $totalConfirmedGrossProfit += $grossProfitRow;
+
+                $rows->push((object)[
+                    'campaign'        => $campaign,
+                    'course_id'       => $unit->course_id,
+                    'label_suffix'    => $unit->label_suffix,
+                    'is_base'         => $unit->course_id === null,
+                    'unit_price'      => $unitPrice,
+                    'completed_count' => $completedCount,
+                    'approved_count'  => $approvedCount,
+                    'provisional'     => $provisional,
+                    'confirmed_count' => $confirmedCount,
+                    'confirmed'       => $confirmed,
+                    'gross_profit'    => $grossProfitRow,
+                    'expense'         => $expense,
+                    'note'            => $note,
+                    'is_all_denied'   => $isAllDenied,
+                    'perf_year'       => $perfYear,
+                    'perf_month'      => $perfMonth,
+                    'past_expense_month'  => $pastExpenseRecord->payment_month ?? null,
+                    'past_expense_amount' => $pastExpenseRecord->expense ?? null,
+                    'carry_in_count'  => $carryInCount,
+                    'next_month_billing_count' => $nextMonthBillingCount,
+                    'is_done'         => $isDone,
+                ]);
+            }
         }
 
         $months = $this->availableMonths();
@@ -283,11 +346,14 @@ class BillingController extends Controller
             'expense'                  => 'nullable|integer|min:0',
             'note'                     => 'nullable|string|max:1000',
             'is_done'                  => 'nullable|boolean',
+            // コース指定設定で案件単価が異なるコースの行を更新する場合のみ指定される（2026-12-30追加）
+            'course_id'                => 'nullable|integer|exists:campaign_courses,id',
         ]);
 
         CampaignBillingRecord::updateOrCreate(
             [
                 'campaign_id'   => $campaign->id,
+                'course_id'     => $validated['course_id'] ?? null,
                 'payment_year'  => $validated['year'],
                 'payment_month' => $validated['month'],
             ],
@@ -382,10 +448,10 @@ class BillingController extends Controller
     // 暫定/確定売上・完了件数を、index()のメインループと同じ条件で計算する（画面表示用の$rowsは作らない軽量版）
     private function monthStats(int $year, int $month): array
     {
-        $campaigns = Campaign::whereNotNull('payment_timing')->get();
+        $campaigns = Campaign::with('courses')->whereNotNull('payment_timing')->get();
         $billingRecords = CampaignBillingRecord::where('payment_year', $year)
             ->where('payment_month', $month)
-            ->get()->keyBy('campaign_id');
+            ->get();
         $invoiceMultiplier = BillingInvoiceSetting::enabledFor($year, $month) ? 1 : 0.98;
 
         $totalApproved  = 0;
@@ -405,56 +471,64 @@ class BillingController extends Controller
             if ($offset === null) continue;
 
             $perf = Carbon::createFromDate($year, $month, 1)->subMonthsNoOverflow($offset);
-            $reflection = CampaignApprovalReflection::where('campaign_id', $campaign->id)
+            $reflectionRowsForCampaign = CampaignApprovalReflection::where('campaign_id', $campaign->id)
                 ->where('period_year', $perf->year)
                 ->where('period_month', $perf->month)
-                ->first();
-            $isAllDenied      = (bool) ($reflection->is_all_denied ?? false);
-            $isReferralDenied = (bool) ($reflection->referral_all_denied ?? false);
-            $approvedCount = $reflection->reflection_count ?? 0;
+                ->get();
+            $baseReflection = $reflectionRowsForCampaign->first(fn ($r) => $r->course_id === null);
+            $isAllDenied      = (bool) ($baseReflection->is_all_denied ?? false);
+            $isReferralDenied = (bool) ($baseReflection->referral_all_denied ?? false);
 
-            $record         = $billingRecords->get($campaign->id);
-            $confirmedCount = $record->confirmed_count ?? 0;
-            $isDone         = (bool) ($record->is_done ?? false);
-            $expense        = $record->expense ?? 0;
-            $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
+            $campaignBillingRows = $billingRecords->where('campaign_id', $campaign->id);
 
             $prev = Carbon::createFromDate($year, $month, 1)->subMonthNoOverflow();
-            $carryInRecord = CampaignBillingRecord::where('campaign_id', $campaign->id)
+            $prevBillingRows = CampaignBillingRecord::where('campaign_id', $campaign->id)
                 ->where('payment_year', $prev->year)
                 ->where('payment_month', $prev->month)
-                ->first();
-            $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
+                ->get();
 
-            if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
+            $units = $campaign->billingUnits();
+            $splitCourseIds = $units->pluck('course_id')->filter()->values();
 
-            $unitPrice = $campaign->campaign_unit_price ?? 0;
-            $rowProvisional    = ($approvedCount + $carryInCount) * $unitPrice;
-            $rowConfirmedSales = $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
+            foreach ($units as $unit) {
+                $approvedCount = $reflectionRowsForCampaign->first(fn ($r) => $r->course_id === $unit->course_id)?->reflection_count ?? 0;
 
-            $totalApproved  += $approvedCount + $carryInCount;
-            $totalConfirmed += $confirmedCount;
-            $provisional    += $rowProvisional;
-            $confirmedSales += $rowConfirmedSales;
+                $record         = $campaignBillingRows->first(fn ($r) => $r->course_id === $unit->course_id);
+                $confirmedCount = $record->confirmed_count ?? 0;
+                $isDone         = (bool) ($record->is_done ?? false);
+                $expense        = $record->expense ?? 0;
+                $nextMonthBillingCount = $record->next_month_billing_count ?? 0;
 
-            if ($isDone) {
-                [$windowStart, $windowEnd] = $campaign->closingWindow($perf->year, $perf->month);
-                $completedCount = Application::where('campaign_id', $campaign->id)
-                    ->whereIn('status', self::COMPLETED_STATUSES)
-                    ->whereBetween('completed_at', [$windowStart, $windowEnd])
-                    ->count();
+                $carryInRecord = $prevBillingRows->first(fn ($r) => $r->course_id === $unit->course_id);
+                $carryInCount = $carryInRecord->next_month_billing_count ?? 0;
 
-                $doneCompleted      += $completedCount + $carryInCount;
-                // 翌月請求件数は確定が遅れているだけで漏れではないため確定率の分子に含める（2026-12-26修正）
-                $doneConfirmedCount += $confirmedCount + $nextMonthBillingCount;
+                if ($approvedCount < 1 && !$record && $carryInCount < 1) continue;
 
-                $isDenied = $isAllDenied || $isReferralDenied;
-                $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
-                $monitorCost   = $campaign->calculatedMonitorCost();
-                $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
-                $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
-                $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * ($campaign->gross_profit ?? 0));
-                $grossProfit += $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense;
+                $unitPrice = $unit->unit_price;
+                $rowProvisional    = ($approvedCount + $carryInCount) * $unitPrice;
+                $rowConfirmedSales = $isAllDenied ? 0 : round($confirmedCount * $unitPrice * $invoiceMultiplier);
+
+                $totalApproved  += $approvedCount + $carryInCount;
+                $totalConfirmed += $confirmedCount;
+                $provisional    += $rowProvisional;
+                $confirmedSales += $rowConfirmedSales;
+
+                if ($isDone) {
+                    [$windowStart, $windowEnd] = $campaign->closingWindow($perf->year, $perf->month);
+                    $completedCount = $this->unitCompletedCount($campaign, $unit, $splitCourseIds, $windowStart, $windowEnd);
+
+                    $doneCompleted      += $completedCount + $carryInCount;
+                    // 翌月請求件数は確定が遅れているだけで漏れではないため確定率の分子に含める（2026-12-26修正）
+                    $doneConfirmedCount += $confirmedCount + $nextMonthBillingCount;
+
+                    $isDenied = $isAllDenied || $isReferralDenied;
+                    $diffForProfit = max(0, $completedCount - $confirmedCount - $nextMonthBillingCount);
+                    $monitorCost   = $this->unitMonitorCost($campaign, $unit);
+                    $leakCostRow   = $isDenied ? 0 : (int) round($diffForProfit * $monitorCost);
+                    $deniedCostRow = $isDenied ? (int) round($diffForProfit * max(0, $monitorCost - ($campaign->referral_fee ?? 0))) : 0;
+                    $confirmedProfitRow = $isAllDenied ? 0 : (int) round($confirmedCount * $this->unitGrossProfit($campaign, $unit));
+                    $grossProfit += $confirmedProfitRow - $leakCostRow - $deniedCostRow - $expense;
+                }
             }
         }
 

@@ -380,6 +380,7 @@
         'continuation_fee_6'   => $c->continuation_fee_6,
         'cooperation_fee'              => $c->cooperation_fee,
         'continuation_cooperation_fee' => $c->continuation_cooperation_fee,
+        'campaign_unit_price'  => $c->campaign_unit_price,
         'percentage'           => $c->percentage,
         'invite_message'       => $c->invite_message,
     ])->values()->toArray());
@@ -588,22 +589,31 @@
                             </div>
                         </template>
                     </div>
-                    {{-- コース別協力金（空欄=案件共通のポイント還元/継続ポイント還元を使用） --}}
+                    {{-- コース別単価・協力金（空欄=案件共通の案件単価/ポイント還元/継続ポイント還元を使用） --}}
                     <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+                        <div class="md:col-span-3">
+                            <label class="block text-xs text-gray-500 mb-1">案件単価（円）</label>
+                            <input type="number" :name="`courses[${index}][campaign_unit_price]`" x-model="course.campaign_unit_price"
+                                   min="0" oninput="calcMonitorCost()" placeholder="空欄=通常コース単価"
+                                   class="w-full border rounded px-2 py-1.5 text-sm">
+                        </div>
                         <div class="md:col-span-3">
                             <label class="block text-xs text-gray-500 mb-1">協力金（円）</label>
                             <input type="number" :name="`courses[${index}][cooperation_fee]`" x-model="course.cooperation_fee"
-                                   min="0" oninput="calcGross()" placeholder="空欄=案件共通"
+                                   min="0" oninput="calcMonitorCost()" placeholder="空欄=案件共通"
                                    class="w-full border rounded px-2 py-1.5 text-sm">
                         </div>
                         <div class="md:col-span-3">
                             <label class="block text-xs text-gray-500 mb-1">継続協力金（円）</label>
                             <input type="number" :name="`courses[${index}][continuation_cooperation_fee]`" x-model="course.continuation_cooperation_fee"
-                                   min="0" oninput="calcGross()" placeholder="空欄=案件共通"
+                                   min="0" oninput="calcMonitorCost()" placeholder="空欄=案件共通"
                                    class="w-full border rounded px-2 py-1.5 text-sm">
                         </div>
-                        <div class="md:col-span-6 flex items-end">
-                            <p class="text-xs text-gray-400 pb-2">空欄の場合、このコースの報告には案件共通のポイント還元/継続ポイント還元（上の「ポイント還元」「継続ポイント還元」）がそのまま使われます。</p>
+                        <div class="md:col-span-3 flex items-end">
+                            <p class="text-xs text-gray-500 pb-2">このコースの粗利: <span class="course-gross-display font-bold text-gray-700">－</span></p>
+                        </div>
+                        <div class="md:col-span-12">
+                            <p class="text-xs text-gray-400">案件単価が空欄の場合は通常コース単価、協力金・継続協力金が空欄の場合は案件共通のポイント還元/継続ポイント還元がそのまま使われます（モニターコスト・このコースの粗利の自動計算にも反映されます）。紹介単価は通常コースの値（上の「紹介単価」）に統一されます。案件単価がこのコースだけ異なる場合、成果反映管理・売上請求管理で「案件名（コース名）」として件数を分けて管理できます。</p>
                         </div>
                     </div>
                     {{-- 3行目: モニター案内メッセージ --}}
@@ -795,6 +805,7 @@ function calcMonitorCost() {
     const rate      = parseFloat(document.getElementById('f-rate')?.value)      || 0;
     const coop      = parseFloat(document.getElementById('f-coop')?.value)      || 0;
     const referral  = parseFloat(document.getElementById('f-referral')?.value)  || 0;
+    const unitPrice = parseFloat(document.querySelector('[name="campaign_unit_price"]')?.value) || 0;
     const initial   = parseFloat(document.getElementById('f-initial')?.value)   || 0;
     const recurring = parseFloat(document.getElementById('f-recurring')?.value) || 0;
     let normalCost = initial + recurring * (rate / 100);
@@ -854,6 +865,13 @@ function calcMonitorCost() {
             const courseCoop = (rawCoop !== undefined && rawCoop !== '') ? (parseFloat(rawCoop) || 0) : coop;
             const coopDelta = courseCoop - coop;
             weighted += (courseCost + coopDelta) * (pct / 100);
+
+            // このコース単体の粗利表示（PHP側CampaignCourse::grossProfit()と同じ式）
+            const rawUnitPrice = row.querySelector('[name$="[campaign_unit_price]"]')?.value;
+            const courseUnitPrice = (rawUnitPrice !== undefined && rawUnitPrice !== '') ? (parseFloat(rawUnitPrice) || 0) : unitPrice;
+            const courseGross = courseUnitPrice - (courseCost + courseCoop + referral);
+            const grossEl = row.querySelector('.course-gross-display');
+            if (grossEl) grossEl.textContent = Math.round(courseGross).toLocaleString() + '円';
         });
         cost = weighted + coop + referral;
     } else {
@@ -903,7 +921,7 @@ function courseSettings() {
                 continuation_count: '2', continuation_judgment_enabled: '0', continuation_rate: '',
                 continuation_fee_2: '', continuation_fee_3: '', continuation_fee_4: '',
                 continuation_fee_5: '', continuation_fee_6: '',
-                cooperation_fee: '', continuation_cooperation_fee: '',
+                cooperation_fee: '', continuation_cooperation_fee: '', campaign_unit_price: '',
                 percentage: '', invite_message: '',
             });
             this.$nextTick(() => calcGross());

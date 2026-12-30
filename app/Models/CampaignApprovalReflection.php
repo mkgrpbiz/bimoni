@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CampaignApprovalReflection extends Model
 {
     protected $fillable = [
-        'campaign_id', 'period_year', 'period_month',
+        'campaign_id', 'course_id', 'period_year', 'period_month',
         'reflection_count', 'is_all_denied', 'referral_all_denied', 'updated_by',
     ];
 
@@ -17,6 +17,7 @@ class CampaignApprovalReflection extends Model
     }
 
     public function campaign() { return $this->belongsTo(Campaign::class); }
+    public function course() { return $this->belongsTo(CampaignCourse::class); }
     public function updatedBy() { return $this->belongsTo(Admin::class, 'updated_by'); }
 
     // 「campaign_id-period_year-period_month」→true のマップ。is_all_denied は月ごとの実績フラグなので、

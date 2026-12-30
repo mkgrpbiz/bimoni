@@ -11,7 +11,7 @@ class CampaignCourse extends Model
         'continuation_count', 'continuation_judgment_enabled', 'continuation_rate',
         'continuation_fee_2', 'continuation_fee_3', 'continuation_fee_4',
         'continuation_fee_5', 'continuation_fee_6',
-        'cooperation_fee', 'continuation_cooperation_fee',
+        'cooperation_fee', 'continuation_cooperation_fee', 'campaign_unit_price',
         'percentage', 'invite_message', 'sort_order',
     ];
 
@@ -100,5 +100,16 @@ class CampaignCourse extends Model
         }
 
         return (float) ($this->initial_purchase_fee ?? 0);
+    }
+
+    // このコース単体の粗利＝案件単価（空欄なら案件の案件単価）－（このコースのコスト＋協力金
+    // （空欄なら案件共通）＋紹介単価（案件のものに統一。コース別の紹介単価は持たない）
+    public function grossProfit(): float
+    {
+        $unitPrice = $this->campaign_unit_price ?? ($this->campaign->campaign_unit_price ?? 0);
+        $coop = $this->cooperation_fee ?? ($this->campaign->cooperation_fee ?? 0);
+        $referral = $this->campaign->referral_fee ?? 0;
+
+        return $unitPrice - ($this->cost() + $coop + $referral);
     }
 }
