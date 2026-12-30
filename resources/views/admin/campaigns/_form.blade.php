@@ -946,5 +946,10 @@ function calcGross() {
     const el = document.getElementById('f-gross');
     if (el) el.value = Math.round(gross);
 }
+
+// このコースの粗利表示はページ読み込み時点では未計算（「－」）のままなので、
+// Alpineがコース行（x-for）の描画を終えた後（DOMContentLoaded時点、モジュールscriptはそれより前に実行済み）に
+// 既存の保存値で一度計算しておく
+document.addEventListener('DOMContentLoaded', () => calcGross());
 </script>
 
