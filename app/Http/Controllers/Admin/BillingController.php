@@ -250,6 +250,7 @@ class BillingController extends Controller
                     'course_id'       => $unit->course_id,
                     'label_suffix'    => $unit->label_suffix,
                     'is_base'         => $unit->course_id === null,
+                    'has_split'       => $units->count() > 1,
                     'unit_price'      => $unitPrice,
                     'completed_count' => $completedCount,
                     'approved_count'  => $approvedCount,

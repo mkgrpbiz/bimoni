@@ -119,7 +119,7 @@
                 </td>
                 <td class="px-4 py-3">
                     @if($row->is_base)
-                        <span class="font-medium text-gray-800">{{ $campaign->title }}</span>
+                        <span class="font-medium text-gray-800">{{ $campaign->title }}@if($row->has_split)（{{ $campaign->course_normal_name ?: '通常コース' }}）@endif</span>
                     @else
                         <span class="font-medium text-gray-600">└ {{ $campaign->title }}（{{ $row->label_suffix }}）</span>
                     @endif

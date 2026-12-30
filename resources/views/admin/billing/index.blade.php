@@ -149,7 +149,7 @@
             {{-- 上段 --}}
             <p class="font-medium text-gray-800 text-sm mb-2">
                 @if($row->is_base)
-                    {{ $campaign->title }}
+                    {{ $campaign->title }}@if($row->has_split)（{{ $campaign->course_normal_name ?: '通常コース' }}）@endif
                 @else
                     <span class="text-gray-600">└ {{ $campaign->title }}（{{ $row->label_suffix }}）</span>
                 @endif

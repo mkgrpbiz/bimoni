@@ -146,6 +146,7 @@ class ApprovalReflectionController extends Controller
                     'course_id'          => $unit->course_id,
                     'label_suffix'       => $unit->label_suffix,
                     'is_base'            => $unit->course_id === null,
+                    'has_split'          => $units->count() > 1,
                     'completed_count'    => $completedCount,
                     'approved_count'     => $approvedCount,
                     'reflect_count'      => $reflectCount,
