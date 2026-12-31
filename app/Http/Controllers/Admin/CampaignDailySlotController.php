@@ -119,12 +119,18 @@ class CampaignDailySlotController extends Controller
             }
         }
 
-        // 日付列を動的に検出
+        // 日付列を動的に検出。「M/D」形式には年が書かれていないため、月が現在月より小さければ
+        // 年またぎ（例: 12月に来年1月分を取り込む）とみなして翌年の日付にする
+        // （常に今年扱いにすると、年末に来年1月分を取り込んだ時に去年の1月扱いになり、
+        // 日別件数管理の来年1月ビューに反映されないバグがあった）
         $yearNow  = now()->year;
+        $monthNow = now()->month;
         $dateCols = [];
         foreach ($headers as $i => $col) {
             if (preg_match('/^(\d{1,2})\/(\d{1,2})$/', $col, $m)) {
-                $dateCols[$i] = sprintf('%04d-%02d-%02d', $yearNow, (int)$m[1], (int)$m[2]);
+                $colMonth = (int) $m[1];
+                $colYear  = $colMonth < $monthNow ? $yearNow + 1 : $yearNow;
+                $dateCols[$i] = sprintf('%04d-%02d-%02d', $colYear, $colMonth, (int)$m[2]);
             }
         }
 
@@ -306,9 +312,12 @@ class CampaignDailySlotController extends Controller
             $rawDate  = trim($rawDate);
             $rawCount = trim($rawCount);
 
-            // 月/日 形式 → 今年の日付に変換
+            // 月/日 形式 → 日付に変換。年が書かれていないため、月が現在月より小さければ
+            // 年またぎ（例: 12月に来年1月分を取り込む）とみなして翌年の日付にする
             if (preg_match('/^(\d{1,2})\/(\d{1,2})$/', $rawDate, $m)) {
-                $rawDate = Carbon::now()->year . '-' . str_pad($m[1], 2, '0', STR_PAD_LEFT) . '-' . str_pad($m[2], 2, '0', STR_PAD_LEFT);
+                $rawMonth = (int) $m[1];
+                $rawYear  = $rawMonth < Carbon::now()->month ? Carbon::now()->year + 1 : Carbon::now()->year;
+                $rawDate = $rawYear . '-' . str_pad($m[1], 2, '0', STR_PAD_LEFT) . '-' . str_pad($m[2], 2, '0', STR_PAD_LEFT);
             }
 
             try {
