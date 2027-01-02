@@ -192,14 +192,19 @@ class ZenginBatchService
         }
 
         // 既存バッチがまだ未処理(pending)のまま残っている振込先は、そのバッチに合流させる
-        // （この継続分も空き容量の計算に反映してからFFDに回す）
+        // （この継続分も空き容量の計算に反映してからFFDに回す）。ただし合流させると300万円を
+        // 超えてしまう場合は無条件で合流させず、通常のFFDに回して空きのある別バッチ（無ければ新バッチ）
+        // に詰める（2027-01-02修正。以前は上限チェックなしで合流させていたため、月内で同じ振込先に
+        // 新しい承認が積み重なるたびバッチ総額が際限なく増え続け、1バッチが300万円を超えてしまう
+        // バグがあった＝実際の銀行振込が1日300万円までしかできない制約を満たせなくなる）
         $toPack = [];
         $assignedBatch = [];
         foreach ($unassigned as $key => $data) {
             $existing = $existingBatchByKey[$key] ?? null;
-            if ($existing !== null && empty($sealedBatches[$existing])) {
+            $existingTotal = $existing !== null ? ($openBatchTotals[$existing] ?? 0) : null;
+            if ($existing !== null && empty($sealedBatches[$existing]) && $existingTotal + $data['amount'] <= self::LIMIT) {
                 $assignedBatch[$key] = $existing;
-                $openBatchTotals[$existing] = ($openBatchTotals[$existing] ?? 0) + $data['amount'];
+                $openBatchTotals[$existing] = $existingTotal + $data['amount'];
             } else {
                 $toPack[$key] = $data['amount'];
             }
